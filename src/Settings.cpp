@@ -571,7 +571,7 @@ namespace DynamicHelmetHair::Settings
 			}
 		}
 
-		if (anyChanged || IsDebugLogging()) {
+		if (anyChanged) {
 			logs::info(
 				"[MCM] Loaded from '{}' (bEnabled={}, bEnableNPCs={}, bFollowersOnly={})",
 				kMcmIniPath,

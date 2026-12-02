@@ -12,6 +12,7 @@
 #include "REX/W32/D3D11.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cctype>
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <shared_mutex>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
@@ -475,14 +477,15 @@ namespace DynamicHelmetHair::HairSolver
 
 		struct HairBackup
 		{
-			std::string               shapeName;
-			const void*               dynamicDataPtr{ nullptr };
-			std::uint32_t             vertexCount{ 0 };
-			std::vector<RE::NiPoint3> originalPositions;
-			std::vector<RE::NiPoint3> deformedPositions;
-			std::uint32_t             sentinelIndex{ 0 };
-			bool                      isDeformed{ false };
-			bool                      hasActiveDeformation{ false };
+			std::string                      shapeName;
+			const void*                      dynamicDataPtr{ nullptr };
+			std::uint32_t                    vertexCount{ 0 };
+			std::vector<RE::NiPoint3>        originalPositions;
+			std::vector<float>               originalW;
+			std::vector<std::array<float, 4>> deformedVec4;
+			std::uint32_t                    sentinelIndex{ 0 };
+			bool                             isDeformed{ false };
+			bool                             hasActiveDeformation{ false };
 		};
 
 		struct StaticHairVBBackup
@@ -512,12 +515,13 @@ namespace DynamicHelmetHair::HairSolver
 			bool                                                        hasActiveDynamicDeformation{ false };
 		};
 
-		std::mutex                                                      g_cacheMutex;
+		std::shared_mutex                                               g_cacheMutex;
 		std::unordered_map<RE::FormID, ActorSolverState>                g_actorStates;
 		std::unordered_map<const RE::BSFaceGenNiNode*, RE::FormID>      g_activeFaceNodeToActor;
 		std::unordered_map<const RE::BSGraphics::TriShape*, RE::FormID> g_patchedStaticVBToActor;
 		std::unordered_map<const RE::BSGraphics::TriShape*, RE::FormID> g_patchedIBToActor;
 		std::atomic<std::uint32_t>                                      g_activeDeformationCount{ 0 };
+		std::atomic<const RE::BSFaceGenNiNode*>                         g_singleActiveFaceNode{ nullptr };
 
 		std::mutex                            g_logMutex;
 		std::uint64_t                         g_totalSentinelTriggers{ 0 };
@@ -529,7 +533,8 @@ namespace DynamicHelmetHair::HairSolver
 		void RefreshActiveFaceNodeIndexLocked()
 		{
 			g_activeFaceNodeToActor.clear();
-			std::uint32_t activeCount = 0;
+			std::uint32_t        activeCount = 0;
+			RE::BSFaceGenNiNode* singleNode = nullptr;
 
 			for (auto& [actorID, state] : g_actorStates) {
 				bool anyActive = false;
@@ -542,10 +547,12 @@ namespace DynamicHelmetHair::HairSolver
 				state.hasActiveDynamicDeformation = anyActive;
 				if (anyActive && state.faceNode) {
 					g_activeFaceNodeToActor.emplace(state.faceNode, actorID);
+					singleNode = state.faceNode;
 					++activeCount;
 				}
 			}
 
+			g_singleActiveFaceNode.store(activeCount == 1 ? singleNode : nullptr, std::memory_order_release);
 			g_activeDeformationCount.store(activeCount, std::memory_order_release);
 		}
 
@@ -611,22 +618,15 @@ namespace DynamicHelmetHair::HairSolver
 			a_state.ibBackups.clear();
 		}
 
-		bool IsDescendantOf(const RE::NiNode* a_root, const RE::NiAVObject* a_target, int a_depth = 0)
+		bool IsAncestorOf(const RE::NiNode* a_ancestor, const RE::NiAVObject* a_obj) noexcept
 		{
-			if (!a_root || !a_target || a_depth > 4) {
+			if (!a_ancestor || !a_obj) {
 				return false;
 			}
-			for (const auto& child : a_root->GetChildren()) {
-				if (!child) {
-					continue;
-				}
-				if (child.get() == a_target) {
+			int depth = 0;
+			for (const auto* p = a_obj->parent; p && depth < 6; p = p->parent, ++depth) {
+				if (p == a_ancestor) {
 					return true;
-				}
-				if (const auto* childNode = child->AsNode()) {
-					if (IsDescendantOf(childNode, a_target, a_depth + 1)) {
-						return true;
-					}
 				}
 			}
 			return false;
@@ -1740,12 +1740,14 @@ namespace DynamicHelmetHair::HairSolver
 				    (dynData.dataSize / vertCount) == 16u) {
 					backup.dynamicDataPtr = dynData.dynamicData;
 					backup.originalPositions.resize(vertCount);
+					backup.originalW.resize(vertCount);
 					const auto* floats = static_cast<const float*>(dynData.dynamicData);
 					for (std::uint16_t i = 0; i < vertCount; ++i) {
 						backup.originalPositions[i] = RE::NiPoint3(
 							floats[i * 4 + 0],
 							floats[i * 4 + 1],
 							floats[i * 4 + 2]);
+						backup.originalW[i] = floats[i * 4 + 3];
 					}
 					captured = true;
 				}
@@ -1760,36 +1762,19 @@ namespace DynamicHelmetHair::HairSolver
 			return std::addressof(insertedIt->second);
 		}
 
-		REL::Relocation<void (*)(RE::BSFaceGenNiNode*, RE::NiUpdateData&, std::uint32_t)>   g_origFaceGenUpdateDownwardPass;
-		REL::Relocation<void (*)(RE::BSFaceGenNiNode*, RE::NiUpdateData&, std::uint32_t)>   g_origFaceGenUpdateSelectedDownwardPass;
 		REL::Relocation<void (*)(RE::BSFaceGenNiNode*, RE::NiCullingProcess&, std::int32_t)> g_origFaceGenOnVisible;
 		REL::Relocation<void (*)(RE::PlayerCharacter*, float)>                              g_origPlayerUpdate;
 		REL::Relocation<void (*)(RE::PlayerCharacter*, bool)>                               g_origPlayerOnItemEquipped;
 		REL::Relocation<void (*)(RE::Character*, RE::NiAVObject*, bool)>                    g_origCharacterSet3D;
 		REL::Relocation<void (*)(RE::Character*, bool)>                                     g_origCharacterOnItemEquipped;
 
-		void Hook_FaceGenUpdateDownwardPass(RE::BSFaceGenNiNode* a_this, RE::NiUpdateData& a_data, std::uint32_t a_arg2)
-		{
-			g_origFaceGenUpdateDownwardPass(a_this, a_data, a_arg2);
-
-			if (a_this && g_activeDeformationCount.load(std::memory_order_acquire) > 0) {
-				ReapplyIfOverwritten("BSFaceGenNiNode::UpdateDownwardPass", a_this, false);
-			}
-		}
-
-		void Hook_FaceGenUpdateSelectedDownwardPass(RE::BSFaceGenNiNode* a_this, RE::NiUpdateData& a_data, std::uint32_t a_arg2)
-		{
-			g_origFaceGenUpdateSelectedDownwardPass(a_this, a_data, a_arg2);
-
-			if (a_this && g_activeDeformationCount.load(std::memory_order_acquire) > 0) {
-				ReapplyIfOverwritten("BSFaceGenNiNode::UpdateSelectedDownwardPass", a_this, false);
-			}
-		}
-
 		void Hook_FaceGenOnVisible(RE::BSFaceGenNiNode* a_this, RE::NiCullingProcess& a_process, std::int32_t a_alphaGroupIndex)
 		{
-			if (a_this && g_activeDeformationCount.load(std::memory_order_acquire) > 0) {
-				ReapplyIfOverwritten("BSFaceGenNiNode::OnVisible", a_this, false);
+			const auto activeCount = g_activeDeformationCount.load(std::memory_order_acquire);
+			if (a_this && activeCount > 0) {
+				if (activeCount != 1 || a_this == g_singleActiveFaceNode.load(std::memory_order_acquire)) {
+					ReapplyIfOverwritten("BSFaceGenNiNode::OnVisible", a_this, false);
+				}
 			}
 
 			if (a_this && HeadgearInspector::IsSmpProbeActive()) {
@@ -1804,9 +1789,6 @@ namespace DynamicHelmetHair::HairSolver
 			g_origPlayerUpdate(a_this, a_delta);
 
 			if (a_this) {
-				if (Settings::IsEnabled() && g_activeDeformationCount.load(std::memory_order_acquire) > 0) {
-					ReapplyIfOverwritten("PlayerCharacter::Update", a_this->GetFaceNodeSkinned(), true);
-				}
 				HeadgearInspector::OnPlayerUpdateTick(a_this);
 			}
 		}
@@ -1853,8 +1835,6 @@ namespace DynamicHelmetHair::HairSolver
 		}
 
 		REL::Relocation<std::uintptr_t> faceGenVtbl{ RE::BSFaceGenNiNode::VTABLE[0] };
-		g_origFaceGenUpdateDownwardPass = faceGenVtbl.write_vfunc(0x2C, Hook_FaceGenUpdateDownwardPass);
-		g_origFaceGenUpdateSelectedDownwardPass = faceGenVtbl.write_vfunc(0x2D, Hook_FaceGenUpdateSelectedDownwardPass);
 		g_origFaceGenOnVisible = faceGenVtbl.write_vfunc(0x34, Hook_FaceGenOnVisible);
 
 		REL::Relocation<std::uintptr_t> playerVtbl{ RE::PlayerCharacter::VTABLE[0] };
@@ -1866,9 +1846,7 @@ namespace DynamicHelmetHair::HairSolver
 		g_origCharacterOnItemEquipped = characterVtbl.write_vfunc(0x0B2, Hook_CharacterOnItemEquipped);
 
 		logs::info(
-			"[HairSolver] Installed vtable hooks: BSFaceGenNiNode::UpdateDownwardPass(0x2C -> 0x{:X}), UpdateSelectedDownwardPass(0x2D -> 0x{:X}), OnVisible(0x34 -> 0x{:X}), PlayerCharacter::Update(0x0AD -> 0x{:X}), PlayerCharacter::OnItemEquipped(0x0B2 -> 0x{:X}), Character::Set3D(0x06C -> 0x{:X}), Character::OnItemEquipped(0x0B2 -> 0x{:X})",
-			g_origFaceGenUpdateDownwardPass.address(),
-			g_origFaceGenUpdateSelectedDownwardPass.address(),
+			"[HairSolver] Installed vtable hooks: BSFaceGenNiNode::OnVisible(0x34 -> 0x{:X}), PlayerCharacter::Update(0x0AD -> 0x{:X}), PlayerCharacter::OnItemEquipped(0x0B2 -> 0x{:X}), Character::Set3D(0x06C -> 0x{:X}), Character::OnItemEquipped(0x0B2 -> 0x{:X})",
 			g_origFaceGenOnVisible.address(),
 			g_origPlayerUpdate.address(),
 			g_origPlayerOnItemEquipped.address(),
@@ -1895,6 +1873,7 @@ namespace DynamicHelmetHair::HairSolver
 			g_activeFaceNodeToActor.clear();
 			g_patchedStaticVBToActor.clear();
 			g_patchedIBToActor.clear();
+			g_singleActiveFaceNode.store(nullptr, std::memory_order_release);
 			g_activeDeformationCount.store(0, std::memory_order_release);
 		}
 		if (Settings::IsDebugLogging()) {
@@ -1996,7 +1975,7 @@ namespace DynamicHelmetHair::HairSolver
 				auto&      backup = it->second;
 				const bool wasModified = backup.isDeformed || backup.hasActiveDeformation;
 				backup.hasActiveDeformation = false;
-				backup.deformedPositions.clear();
+				backup.deformedVec4.clear();
 
 				if (!wasModified) {
 					continue;
@@ -2382,20 +2361,23 @@ namespace DynamicHelmetHair::HairSolver
 					auto it = actorState.dynamicBackups.find(shape);
 					if (it != actorState.dynamicBackups.end() &&
 					    it->second.dynamicDataPtr == expectedDataPtr &&
-					    it->second.vertexCount == vertCount) {
+					    it->second.vertexCount == vertCount &&
+					    it->second.originalW.size() == vertCount) {
+						std::vector<std::array<float, 4>> packed(vertCount);
+						for (std::uint32_t i = 0; i < vertCount; ++i) {
+							packed[i][0] = solvedRaw[i].x;
+							packed[i][1] = solvedRaw[i].y;
+							packed[i][2] = solvedRaw[i].z;
+							packed[i][3] = it->second.originalW[i];
+						}
+
 						auto& dynData = shape->GetDynamicTrishapeRuntimeData();
 						{
 							RE::BSSpinLockGuard locker(dynData.lock);
 							if (dynData.dynamicData &&
 							    dynData.dynamicData == expectedDataPtr &&
 							    dynData.dataSize >= vertCount * 16u) {
-								auto* floats = static_cast<float*>(dynData.dynamicData);
-								for (std::uint32_t i = 0; i < vertCount; ++i) {
-									floats[i * 4 + 0] = solvedRaw[i].x;
-									floats[i * 4 + 1] = solvedRaw[i].y;
-									floats[i * 4 + 2] = solvedRaw[i].z;
-									// Strictly preserve floats[i * 4 + 3] (w)
-								}
+								std::memcpy(dynData.dynamicData, packed.data(), static_cast<std::size_t>(vertCount) * 16u);
 								dynData.frameCount = 0;
 								wrote = true;
 							}
@@ -2403,7 +2385,7 @@ namespace DynamicHelmetHair::HairSolver
 
 						if (wrote) {
 							activeDeform = (pushedVerts > 0 && maxPushDist > 0.1f);
-							it->second.deformedPositions = std::move(solvedRaw);
+							it->second.deformedVec4 = std::move(packed);
 							it->second.sentinelIndex = maxPushIdx;
 							it->second.isDeformed = (pushedVerts > 0);
 							it->second.hasActiveDeformation = activeDeform;
@@ -2855,7 +2837,7 @@ namespace DynamicHelmetHair::HairSolver
 		std::uint32_t              unculledCount = 0;
 
 		{
-			std::scoped_lock lock(g_cacheMutex);
+			std::shared_lock lock(g_cacheMutex);
 			const auto       faceIt = g_activeFaceNodeToActor.find(a_faceNode);
 			if (faceIt == g_activeFaceNodeToActor.end()) {
 				return;
@@ -2868,12 +2850,12 @@ namespace DynamicHelmetHair::HairSolver
 
 			for (const auto& [shapePtr, backup] : actorIt->second.dynamicBackups) {
 				if (!backup.hasActiveDeformation ||
-				    backup.deformedPositions.size() != backup.vertexCount ||
+				    backup.deformedVec4.size() != backup.vertexCount ||
 				    backup.sentinelIndex >= backup.vertexCount) {
 					continue;
 				}
 
-				if (!IsDescendantOf(a_faceNode, shapePtr)) {
+				if (!IsAncestorOf(a_faceNode, shapePtr)) {
 					continue;
 				}
 
@@ -2888,22 +2870,20 @@ namespace DynamicHelmetHair::HairSolver
 					if (dynData.dynamicData &&
 					    dynData.dynamicData == backup.dynamicDataPtr &&
 					    dynData.dataSize >= backup.vertexCount * 16u) {
-						auto*             floats = static_cast<float*>(dynData.dynamicData);
+						const auto*         floats = static_cast<const float*>(dynData.dynamicData);
 						const std::uint32_t si = backup.sentinelIndex;
-						const auto&       def = backup.deformedPositions[si];
+						const auto&         def = backup.deformedVec4[si];
 
-						const float dx = floats[si * 4 + 0] - def.x;
-						const float dy = floats[si * 4 + 1] - def.y;
-						const float dz = floats[si * 4 + 2] - def.z;
+						const float dx = floats[si * 4 + 0] - def[0];
+						const float dy = floats[si * 4 + 1] - def[1];
+						const float dz = floats[si * 4 + 2] - def[2];
 						const float distSq = dx * dx + dy * dy + dz * dz;
 
 						if (distSq > 0.001f) {
-							for (std::uint32_t i = 0; i < backup.vertexCount; ++i) {
-								floats[i * 4 + 0] = backup.deformedPositions[i].x;
-								floats[i * 4 + 1] = backup.deformedPositions[i].y;
-								floats[i * 4 + 2] = backup.deformedPositions[i].z;
-								// Strictly preserve floats[i * 4 + 3] (w)
-							}
+							std::memcpy(
+								dynData.dynamicData,
+								backup.deformedVec4.data(),
+								static_cast<std::size_t>(backup.vertexCount) * 16u);
 							dynData.frameCount = 0;
 							if (debugLog) {
 								triggers.push_back({ backup.shapeName, si, backup.vertexCount, std::sqrt(distSq) });
@@ -2977,7 +2957,7 @@ namespace DynamicHelmetHair::HairSolver
 
 			if (g_summaryTriggerCount > 0) {
 				const double elapsedSec = std::chrono::duration<double>(now - g_lastSummaryTime).count();
-				if (elapsedSec >= 5.0) {
+				if (elapsedSec >= 30.0) {
 					logs::info(
 						"[SentinelSummary] {} overwrites caught in last {:.1f}s (total={}, lastHook='{}', lastDelta={:.4f})",
 						g_summaryTriggerCount,
