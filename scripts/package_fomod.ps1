@@ -54,10 +54,12 @@ function Write-IniPreset {
         [string]$BaseContent,
         [string]$DestPath,
         [string]$EnableNPCs,
-        [string]$FollowersOnly
+        [string]$FollowersOnly,
+        [string]$EnableSMFMenu = "false"
     )
     $updated = $BaseContent -replace '(?m)^bEnableNPCs\s*=.*$', "bEnableNPCs = $EnableNPCs"
     $updated = $updated -replace '(?m)^bFollowersOnly\s*=.*$', "bFollowersOnly = $FollowersOnly"
+    $updated = $updated -replace '(?m)^bEnableSMFMenu\s*=.*$', "bEnableSMFMenu = $EnableSMFMenu"
     Set-Content -Path $DestPath -Value $updated -Encoding UTF8 -NoNewline
 }
 
@@ -99,7 +101,10 @@ foreach ($t in $Targets) {
         "04 Optional MCM\MCM\Config\DynamicHelmetHair",
         "05 MCM Settings - Player Only\MCM\Config\DynamicHelmetHair",
         "06 MCM Settings - Followers Only\MCM\Config\DynamicHelmetHair",
-        "07 MCM Settings - All NPCs\MCM\Config\DynamicHelmetHair"
+        "07 MCM Settings - All NPCs\MCM\Config\DynamicHelmetHair",
+        "08 SMF Preset - Player Only\SKSE\Plugins",
+        "09 SMF Preset - Followers Only\SKSE\Plugins",
+        "10 SMF Preset - All NPCs\SKSE\Plugins"
     )
     foreach ($d in $dirs) {
         New-Item -ItemType Directory -Path (Join-Path $stageDir $d) | Out-Null
@@ -115,9 +120,9 @@ foreach ($t in $Targets) {
 
     Copy-Item -Force $dll (Join-Path $stageDir "00 Core\SKSE\Plugins\DynamicHelmetHair.dll")
 
-    Write-IniPreset -BaseContent $baseIniContent -DestPath (Join-Path $stageDir "01 Preset - Player Only\SKSE\Plugins\DynamicHelmetHair.ini")    -EnableNPCs "false" -FollowersOnly "false"
-    Write-IniPreset -BaseContent $baseIniContent -DestPath (Join-Path $stageDir "02 Preset - Followers Only\SKSE\Plugins\DynamicHelmetHair.ini") -EnableNPCs "true"  -FollowersOnly "true"
-    Write-IniPreset -BaseContent $baseIniContent -DestPath (Join-Path $stageDir "03 Preset - All NPCs\SKSE\Plugins\DynamicHelmetHair.ini")       -EnableNPCs "true"  -FollowersOnly "false"
+    Write-IniPreset -BaseContent $baseIniContent -DestPath (Join-Path $stageDir "01 Preset - Player Only\SKSE\Plugins\DynamicHelmetHair.ini")    -EnableNPCs "false" -FollowersOnly "false" -EnableSMFMenu "false"
+    Write-IniPreset -BaseContent $baseIniContent -DestPath (Join-Path $stageDir "02 Preset - Followers Only\SKSE\Plugins\DynamicHelmetHair.ini") -EnableNPCs "true"  -FollowersOnly "true"  -EnableSMFMenu "false"
+    Write-IniPreset -BaseContent $baseIniContent -DestPath (Join-Path $stageDir "03 Preset - All NPCs\SKSE\Plugins\DynamicHelmetHair.ini")       -EnableNPCs "true"  -FollowersOnly "false" -EnableSMFMenu "false"
 
     Copy-Item -Force $McmEsp    (Join-Path $stageDir "04 Optional MCM\DynamicHelmetHair.esp")
     Copy-Item -Force $McmConfig (Join-Path $stageDir "04 Optional MCM\MCM\Config\DynamicHelmetHair\config.json")
@@ -125,6 +130,10 @@ foreach ($t in $Targets) {
     Write-McmSettingsPreset -DestPath (Join-Path $stageDir "05 MCM Settings - Player Only\MCM\Config\DynamicHelmetHair\settings.ini")    -EnableNPCs 0 -FollowersOnly 0
     Write-McmSettingsPreset -DestPath (Join-Path $stageDir "06 MCM Settings - Followers Only\MCM\Config\DynamicHelmetHair\settings.ini") -EnableNPCs 1 -FollowersOnly 1
     Write-McmSettingsPreset -DestPath (Join-Path $stageDir "07 MCM Settings - All NPCs\MCM\Config\DynamicHelmetHair\settings.ini")       -EnableNPCs 1 -FollowersOnly 0
+
+    Write-IniPreset -BaseContent $baseIniContent -DestPath (Join-Path $stageDir "08 SMF Preset - Player Only\SKSE\Plugins\DynamicHelmetHair.ini")    -EnableNPCs "false" -FollowersOnly "false" -EnableSMFMenu "true"
+    Write-IniPreset -BaseContent $baseIniContent -DestPath (Join-Path $stageDir "09 SMF Preset - Followers Only\SKSE\Plugins\DynamicHelmetHair.ini") -EnableNPCs "true"  -FollowersOnly "true"  -EnableSMFMenu "true"
+    Write-IniPreset -BaseContent $baseIniContent -DestPath (Join-Path $stageDir "10 SMF Preset - All NPCs\SKSE\Plugins\DynamicHelmetHair.ini")       -EnableNPCs "true"  -FollowersOnly "false" -EnableSMFMenu "true"
 
     $packItems = @(
         "fomod",
@@ -136,6 +145,9 @@ foreach ($t in $Targets) {
         "05 MCM Settings - Player Only",
         "06 MCM Settings - Followers Only",
         "07 MCM Settings - All NPCs",
+        "08 SMF Preset - Player Only",
+        "09 SMF Preset - Followers Only",
+        "10 SMF Preset - All NPCs",
         "LICENSE",
         "LICENSE.txt",
         "EXCEPTIONS.md",

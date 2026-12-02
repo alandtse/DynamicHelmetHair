@@ -24,6 +24,7 @@ namespace DynamicHelmetHair
 		static void               SetModEnabled(bool a_enabled);
 		static void               SetEnableNPCs(bool a_enabled);
 		static void               SetFollowersOnly(bool a_followersOnly);
+		static void               RefreshAllActiveActors();
 		static void               OnPlayerUpdateTick(RE::PlayerCharacter* a_player);
 		static void               OnPlayerItemEquippedSync(RE::PlayerCharacter* a_player);
 		static void               OnNPC3DAttached(RE::Character* a_npc);

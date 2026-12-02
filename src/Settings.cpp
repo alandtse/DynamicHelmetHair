@@ -57,6 +57,7 @@ namespace DynamicHelmetHair::Settings
 		constexpr float        kMaxHoodCutFarBackOffsetY = 0.0f;
 		constexpr bool         kDefaultDebugLogging = false;
 		constexpr bool         kDefaultFixFSMPHairPhysics = true;
+		constexpr bool         kDefaultEnableSMFMenu = true;
 		constexpr const char*  kIniPath = "Data/SKSE/Plugins/DynamicHelmetHair.ini";
 		constexpr const char*  kMcmIniPath = "Data/MCM/Settings/DynamicHelmetHair.ini";
 		constexpr const char*  kFsmpJsonPath = "Data/SKSE/Plugins/hdtSkinnedMeshConfigs/configs.json";
@@ -78,10 +79,23 @@ namespace DynamicHelmetHair::Settings
 		std::atomic<float>        g_hoodCutFarBackOffsetY{ kDefaultHoodCutFarBackOffsetY };
 		std::atomic<bool>         g_debugLogging{ kDefaultDebugLogging };
 		std::atomic<bool>         g_fixFSMPHairPhysics{ kDefaultFixFSMPHairPhysics };
+		std::atomic<bool>         g_enableSMFMenu{ kDefaultEnableSMFMenu };
 
 		std::mutex               g_listMutex;
 		std::vector<std::string> g_forceHideTokens;
 		std::vector<std::string> g_forceShowTokens;
+
+		std::string JoinCommaList(const std::vector<std::string>& a_tokens)
+		{
+			std::string out;
+			for (std::size_t i = 0; i < a_tokens.size(); ++i) {
+				if (i > 0) {
+					out += ", ";
+				}
+				out += a_tokens[i];
+			}
+			return out;
+		}
 
 		std::string_view Trim(std::string_view a_sv) noexcept
 		{
@@ -264,6 +278,7 @@ namespace DynamicHelmetHair::Settings
 		std::vector<std::string> forceShowTokens;
 		bool                     debugLogging = kDefaultDebugLogging;
 		bool                     fixFSMPHairPhysics = kDefaultFixFSMPHairPhysics;
+		bool                     enableSMFMenu = kDefaultEnableSMFMenu;
 
 		std::ifstream file(kIniPath);
 		if (!file.is_open()) {
@@ -283,6 +298,7 @@ namespace DynamicHelmetHair::Settings
 			g_hoodCutFarBackOffsetY.store(hoodCutFarBackOffsetY, std::memory_order_release);
 			g_debugLogging.store(debugLogging, std::memory_order_release);
 			g_fixFSMPHairPhysics.store(fixFSMPHairPhysics, std::memory_order_release);
+			g_enableSMFMenu.store(enableSMFMenu, std::memory_order_release);
 			{
 				std::scoped_lock lock(g_listMutex);
 				g_forceHideTokens.clear();
@@ -410,6 +426,13 @@ namespace DynamicHelmetHair::Settings
 				} else {
 					logs::warn("INI line {}: invalid bFixFSMPHairPhysics value '{}'; keeping {}", lineNum, val, fixFSMPHairPhysics);
 				}
+			} else if (key == "benablesmfmenu") {
+				bool parsedBool = false;
+				if (TryParseBool(val, parsedBool)) {
+					enableSMFMenu = parsedBool;
+				} else {
+					logs::warn("INI line {}: invalid bEnableSMFMenu value '{}'; keeping {}", lineNum, val, enableSMFMenu);
+				}
 			}
 		}
 
@@ -429,6 +452,7 @@ namespace DynamicHelmetHair::Settings
 		g_hoodCutFarBackOffsetY.store(hoodCutFarBackOffsetY, std::memory_order_release);
 		g_debugLogging.store(debugLogging, std::memory_order_release);
 		g_fixFSMPHairPhysics.store(fixFSMPHairPhysics, std::memory_order_release);
+		g_enableSMFMenu.store(enableSMFMenu, std::memory_order_release);
 		{
 			std::scoped_lock lock(g_listMutex);
 			g_forceHideTokens = std::move(forceHideTokens);
@@ -714,9 +738,24 @@ namespace DynamicHelmetHair::Settings
 		g_followersOnly.store(a_followersOnly, std::memory_order_release);
 	}
 
+	bool IsEnableSMFMenu() noexcept
+	{
+		return g_enableSMFMenu.load(std::memory_order_acquire);
+	}
+
+	void SetEnableSMFMenu(bool a_enabled) noexcept
+	{
+		g_enableSMFMenu.store(a_enabled, std::memory_order_release);
+	}
+
 	float GetMaxNPCDistance() noexcept
 	{
 		return g_maxNPCDistance.load(std::memory_order_acquire);
+	}
+
+	void SetMaxNPCDistance(float a_value) noexcept
+	{
+		g_maxNPCDistance.store(std::clamp(a_value, kMinMaxNPCDistance, kMaxMaxNPCDistance), std::memory_order_release);
 	}
 
 	float GetPushMargin() noexcept
@@ -724,9 +763,19 @@ namespace DynamicHelmetHair::Settings
 		return g_pushMargin.load(std::memory_order_acquire);
 	}
 
+	void SetPushMargin(float a_value) noexcept
+	{
+		g_pushMargin.store(std::clamp(a_value, kMinPushMargin, kMaxPushMargin), std::memory_order_release);
+	}
+
 	float GetSmpPushMargin() noexcept
 	{
 		return g_smpPushMargin.load(std::memory_order_acquire);
+	}
+
+	void SetSmpPushMargin(float a_value) noexcept
+	{
+		g_smpPushMargin.store(std::clamp(a_value, kMinSmpPushMargin, kMaxSmpPushMargin), std::memory_order_release);
 	}
 
 	float GetRimFeatherHeight() noexcept
@@ -734,14 +783,29 @@ namespace DynamicHelmetHair::Settings
 		return g_rimFeatherHeight.load(std::memory_order_acquire);
 	}
 
+	void SetRimFeatherHeight(float a_value) noexcept
+	{
+		g_rimFeatherHeight.store(std::clamp(a_value, kMinRimFeatherHeight, kMaxRimFeatherHeight), std::memory_order_release);
+	}
+
 	float GetRimSlopeFactor() noexcept
 	{
 		return g_rimSlopeFactor.load(std::memory_order_acquire);
 	}
 
+	void SetRimSlopeFactor(float a_value) noexcept
+	{
+		g_rimSlopeFactor.store(std::clamp(a_value, kMinRimSlopeFactor, kMaxRimSlopeFactor), std::memory_order_release);
+	}
+
 	std::int32_t GetHoodHairMode() noexcept
 	{
 		return g_hoodHairMode.load(std::memory_order_acquire);
+	}
+
+	void SetHoodHairMode(std::int32_t a_mode) noexcept
+	{
+		g_hoodHairMode.store(std::clamp(a_mode, kMinHoodHairMode, kMaxHoodHairMode), std::memory_order_release);
 	}
 
 	float GetHoodDrapeThresholdZ() noexcept
@@ -769,6 +833,32 @@ namespace DynamicHelmetHair::Settings
 		return g_hoodCutFarBackOffsetY.load(std::memory_order_acquire);
 	}
 
+	std::string GetForceHideHairString()
+	{
+		std::scoped_lock lock(g_listMutex);
+		return JoinCommaList(g_forceHideTokens);
+	}
+
+	void SetForceHideHairString(std::string_view a_csv)
+	{
+		auto parsed = ParseCommaList(a_csv);
+		std::scoped_lock lock(g_listMutex);
+		g_forceHideTokens = std::move(parsed);
+	}
+
+	std::string GetForceShowHairString()
+	{
+		std::scoped_lock lock(g_listMutex);
+		return JoinCommaList(g_forceShowTokens);
+	}
+
+	void SetForceShowHairString(std::string_view a_csv)
+	{
+		auto parsed = ParseCommaList(a_csv);
+		std::scoped_lock lock(g_listMutex);
+		g_forceShowTokens = std::move(parsed);
+	}
+
 	bool MatchesForceHideHair(std::string_view a_name, std::string_view a_editorID)
 	{
 		std::scoped_lock lock(g_listMutex);
@@ -786,8 +876,75 @@ namespace DynamicHelmetHair::Settings
 		return g_debugLogging.load(std::memory_order_acquire);
 	}
 
+	void SetDebugLogging(bool a_enabled) noexcept
+	{
+		g_debugLogging.store(a_enabled, std::memory_order_release);
+	}
+
 	bool IsFixFSMPHairPhysics() noexcept
 	{
 		return g_fixFSMPHairPhysics.load(std::memory_order_acquire);
+	}
+
+	void ResetToDefaults()
+	{
+		g_enabled.store(kDefaultEnabled, std::memory_order_release);
+		g_enableNPCs.store(kDefaultEnableNPCs, std::memory_order_release);
+		g_followersOnly.store(kDefaultFollowersOnly, std::memory_order_release);
+		g_maxNPCDistance.store(kDefaultMaxNPCDistance, std::memory_order_release);
+		g_pushMargin.store(kDefaultPushMargin, std::memory_order_release);
+		g_smpPushMargin.store(kDefaultSmpPushMargin, std::memory_order_release);
+		g_rimFeatherHeight.store(kDefaultRimFeatherHeight, std::memory_order_release);
+		g_rimSlopeFactor.store(kDefaultRimSlopeFactor, std::memory_order_release);
+		g_hoodHairMode.store(kDefaultHoodHairMode, std::memory_order_release);
+		g_hoodDrapeThresholdZ.store(kDefaultHoodDrapeThresholdZ, std::memory_order_release);
+		g_hoodCutBottomOffsetZ.store(kDefaultHoodCutBottomOffsetZ, std::memory_order_release);
+		g_hoodCutBackOffsetY.store(kDefaultHoodCutBackOffsetY, std::memory_order_release);
+		g_hoodCutBackOffsetZ.store(kDefaultHoodCutBackOffsetZ, std::memory_order_release);
+		g_hoodCutFarBackOffsetY.store(kDefaultHoodCutFarBackOffsetY, std::memory_order_release);
+		g_debugLogging.store(kDefaultDebugLogging, std::memory_order_release);
+		g_fixFSMPHairPhysics.store(kDefaultFixFSMPHairPhysics, std::memory_order_release);
+		{
+			std::scoped_lock lock(g_listMutex);
+			g_forceHideTokens.clear();
+			g_forceShowTokens.clear();
+		}
+	}
+
+	bool Save()
+	{
+		std::ofstream out(kIniPath, std::ios::binary | std::ios::trunc);
+		if (!out.is_open()) {
+			logs::error("Failed to open '{}' for saving settings", kIniPath);
+			return false;
+		}
+
+		const auto hideStr = GetForceHideHairString();
+		const auto showStr = GetForceShowHairString();
+
+		out << "[General]\n";
+		out << "bEnabled = " << (IsEnabled() ? "true" : "false") << "\n";
+		out << "bEnableNPCs = " << (IsEnableNPCs() ? "true" : "false") << "\n";
+		out << "bFollowersOnly = " << (IsFollowersOnly() ? "true" : "false") << "\n";
+		out << "bEnableSMFMenu = " << (IsEnableSMFMenu() ? "true" : "false") << "\n";
+		out << "fMaxNPCDistance = " << std::format("{:.1f}", GetMaxNPCDistance()) << "\n";
+		out << "fPushMargin = " << std::format("{:.2f}", GetPushMargin()) << "\n";
+		out << "fSmpPushMargin = " << std::format("{:.2f}", GetSmpPushMargin()) << "\n";
+		out << "fRimFeatherHeight = " << std::format("{:.2f}", GetRimFeatherHeight()) << "\n";
+		out << "fRimSlopeFactor = " << std::format("{:.2f}", GetRimSlopeFactor()) << "\n";
+		out << "iHoodHairMode = " << GetHoodHairMode() << "\n";
+		out << "fHoodDrapeThresholdZ = " << std::format("{:.1f}", GetHoodDrapeThresholdZ()) << "\n";
+		out << "fHoodCutBottomOffsetZ = " << std::format("{:.1f}", GetHoodCutBottomOffsetZ()) << "\n";
+		out << "fHoodCutBackOffsetY = " << std::format("{:.1f}", GetHoodCutBackOffsetY()) << "\n";
+		out << "fHoodCutBackOffsetZ = " << std::format("{:.1f}", GetHoodCutBackOffsetZ()) << "\n";
+		out << "fHoodCutFarBackOffsetY = " << std::format("{:.1f}", GetHoodCutFarBackOffsetY()) << "\n";
+		out << "sForceHideHair = " << hideStr << "\n";
+		out << "sForceShowHair = " << showStr << "\n";
+		out << "bFixFSMPHairPhysics = " << (IsFixFSMPHairPhysics() ? "true" : "false") << "\n";
+		out << "bDebugLogging = " << (IsDebugLogging() ? "true" : "false") << "\n";
+		out.flush();
+
+		logs::info("Saved settings to '{}'", kIniPath);
+		return true;
 	}
 }

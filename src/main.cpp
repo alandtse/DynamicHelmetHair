@@ -6,6 +6,7 @@
 // Modding Exception. See LICENSE.txt and EXCEPTIONS.md for details.
 
 #include "HeadgearInspector.h"
+#include "SMFMenu.h"
 #include "Settings.h"
 
 namespace
@@ -40,6 +41,7 @@ namespace
 		case SKSE::MessagingInterface::kDataLoaded:
 			logs::info("SKSE event: kDataLoaded");
 			DynamicHelmetHair::HeadgearInspector::Register();
+			DynamicHelmetHair::SMFMenu::Register();
 			break;
 
 		case SKSE::MessagingInterface::kPostLoadGame:

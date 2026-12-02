@@ -1618,6 +1618,38 @@ namespace DynamicHelmetHair
 		}
 	}
 
+	void HeadgearInspector::RefreshAllActiveActors()
+	{
+		if (auto* taskInterface = SKSE::GetTaskInterface()) {
+			taskInterface->AddTask([]() {
+				if (!Settings::IsEnabled()) {
+					return;
+				}
+				auto* player = RE::PlayerCharacter::GetSingleton();
+				if (player) {
+					UpdateActorHeadgear(player, "SMF:Refresh", false);
+				}
+				if (Settings::IsEnableNPCs() && player) {
+					std::vector<RE::FormID> npcIDs;
+					const RE::FormID        playerID = player->GetFormID();
+					{
+						std::scoped_lock lock(g_trackerMutex);
+						for (const auto& [id, _] : g_actorTrackers) {
+							if (id != playerID) {
+								npcIDs.push_back(id);
+							}
+						}
+					}
+					for (const auto id : npcIDs) {
+						EnqueueNPCUpdate(id);
+					}
+					g_lastNPCDiscoveryTime = {};
+					ScanNearbyNPCs(player);
+				}
+			});
+		}
+	}
+
 	void HeadgearInspector::OnPlayerItemEquippedSync(RE::PlayerCharacter* a_player)
 	{
 		if (!Settings::IsEnabled()) {

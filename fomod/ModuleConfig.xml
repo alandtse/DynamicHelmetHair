@@ -63,15 +63,33 @@
                         </plugin>
                     </plugins>
                 </group>
-                <group name="Optional In-Game MCM" type="SelectAny">
+                <group name="Optional In-Game Menu" type="SelectExactlyOne">
                     <plugins order="Explicit">
+                        <plugin name="None (INI Only — No ESP)">
+                            <description>Configures Dynamic Helmet Hair via Data/SKSE/Plugins/DynamicHelmetHair.ini only, with no in-game menu and no ESP plugin.</description>
+                            <conditionFlags>
+                                <flag name="menu_mode">none</flag>
+                            </conditionFlags>
+                            <typeDescriptor>
+                                <type name="Optional" />
+                            </typeDescriptor>
+                        </plugin>
+                        <plugin name="SKSE Menu Framework (No ESP)">
+                            <description>Adds a full in-game ImGui settings menu under SKSE Menu Framework (all toggles, NPC distance, open-helmet margins, rim feathering, hood mode, force hide/show filters, plus Save &amp; Reset) with zero ESP plugins. Requires SKSE Menu Framework.</description>
+                            <conditionFlags>
+                                <flag name="menu_mode">smf</flag>
+                            </conditionFlags>
+                            <typeDescriptor>
+                                <type name="Optional" />
+                            </typeDescriptor>
+                        </plugin>
                         <plugin name="SkyUI / MCM Helper Menu (ESL-Flagged)">
                             <description>Adds an in-game MCM under ESC -&gt; Mod Configuration -&gt; Dynamic Helmet Hair with Enable/Disable, Enable for NPCs, and Followers Only toggles. Uses an ESL-flagged plugin (does not count toward the 254 ESP/ESM limit). Requires SkyUI and MCM Helper.</description>
                             <files>
                                 <folder source="04 Optional MCM" destination="" priority="2" />
                             </files>
                             <conditionFlags>
-                                <flag name="mcm_enabled">on</flag>
+                                <flag name="menu_mode">mcm</flag>
                             </conditionFlags>
                             <typeDescriptor>
                                 <dependencyType>
@@ -96,7 +114,7 @@
         <patterns>
             <pattern>
                 <dependencies operator="And">
-                    <flagDependency flag="mcm_enabled" value="on" />
+                    <flagDependency flag="menu_mode" value="mcm" />
                     <flagDependency flag="npc_mode" value="player_only" />
                 </dependencies>
                 <files>
@@ -105,7 +123,7 @@
             </pattern>
             <pattern>
                 <dependencies operator="And">
-                    <flagDependency flag="mcm_enabled" value="on" />
+                    <flagDependency flag="menu_mode" value="mcm" />
                     <flagDependency flag="npc_mode" value="followers_only" />
                 </dependencies>
                 <files>
@@ -114,11 +132,38 @@
             </pattern>
             <pattern>
                 <dependencies operator="And">
-                    <flagDependency flag="mcm_enabled" value="on" />
+                    <flagDependency flag="menu_mode" value="mcm" />
                     <flagDependency flag="npc_mode" value="all_npcs" />
                 </dependencies>
                 <files>
                     <folder source="07 MCM Settings - All NPCs" destination="" priority="3" />
+                </files>
+            </pattern>
+            <pattern>
+                <dependencies operator="And">
+                    <flagDependency flag="menu_mode" value="smf" />
+                    <flagDependency flag="npc_mode" value="player_only" />
+                </dependencies>
+                <files>
+                    <folder source="08 SMF Preset - Player Only" destination="" priority="2" />
+                </files>
+            </pattern>
+            <pattern>
+                <dependencies operator="And">
+                    <flagDependency flag="menu_mode" value="smf" />
+                    <flagDependency flag="npc_mode" value="followers_only" />
+                </dependencies>
+                <files>
+                    <folder source="09 SMF Preset - Followers Only" destination="" priority="2" />
+                </files>
+            </pattern>
+            <pattern>
+                <dependencies operator="And">
+                    <flagDependency flag="menu_mode" value="smf" />
+                    <flagDependency flag="npc_mode" value="all_npcs" />
+                </dependencies>
+                <files>
+                    <folder source="10 SMF Preset - All NPCs" destination="" priority="2" />
                 </files>
             </pattern>
         </patterns>
