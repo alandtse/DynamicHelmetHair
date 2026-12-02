@@ -44,12 +44,12 @@ cd DynamicHelmetHair
 
 ### Build for Skyrim SE 1.5.97
 ```bat
-xmake f -m releasedbg --skyrim_se=y --skyrim_ae=n --skyrim_vr=n -y
+xmake f -m release -o build/se1597 --skyrim_se=y --skyrim_ae=n --skyrim_vr=n -y
 xmake build -y
 ```
 
 ### Build for Skyrim AE 1.6.1170 / 1.7.104.0
 ```bat
-xmake f -m releasedbg --skyrim_se=n --skyrim_ae=y --skyrim_vr=n -y
+xmake f -m release -o build/ae --skyrim_se=n --skyrim_ae=y --skyrim_vr=n -y
 xmake build -y
 ```

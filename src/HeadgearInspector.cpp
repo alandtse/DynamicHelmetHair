@@ -95,6 +95,10 @@ namespace DynamicHelmetHair
 			RE::FormID                            retryHeadgearFormID{ 0 };
 			std::uint32_t                         retryAttempts{ 0 };
 			std::chrono::steady_clock::time_point lastRetryTime{};
+
+			RE::FormID                            activeHeadgearFormID{ 0 };
+			std::uint64_t                         activeHeadgear3DFingerprint{ 0 };
+			bool                                  headgearHiddenByExternalMod{ false };
 		};
 
 		std::mutex                                         g_trackerMutex;
@@ -217,6 +221,50 @@ namespace DynamicHelmetHair
 			a_track.retryActive = false;
 			a_track.retryHeadgearFormID = 0;
 			a_track.retryAttempts = 0;
+		}
+
+		struct Headgear3DFingerprint
+		{
+			std::uint64_t hash{ 0 };
+			bool          hasVisibleClone{ false };
+		};
+
+		Headgear3DFingerprint ComputeHeadgear3DFingerprint(RE::Actor* a_actor, RE::TESObjectARMO* a_headgear)
+		{
+			Headgear3DFingerprint result;
+			if (!a_actor || !a_headgear) {
+				return result;
+			}
+
+			const auto& biped = a_actor->GetBiped(false);
+			if (!biped) {
+				return result;
+			}
+
+			std::uint64_t hash = 0xcbf29ce484222325ULL;
+			auto mix = [&](std::uint64_t a_val) {
+				hash ^= a_val;
+				hash *= 0x100000001b3ULL;
+			};
+
+			for (std::uint32_t i = 0; i < RE::BIPED_OBJECTS::kEditorTotal; ++i) {
+				const auto& bipObj = biped->objects[i];
+				if (bipObj.item != a_headgear) {
+					continue;
+				}
+				auto*      clone = bipObj.partClone.get();
+				const bool visible = (clone != nullptr) && !clone->GetAppCulled();
+				if (visible) {
+					result.hasVisibleClone = true;
+				}
+				mix(i);
+				mix(reinterpret_cast<std::uintptr_t>(bipObj.addon));
+				mix(reinterpret_cast<std::uintptr_t>(clone));
+				mix(static_cast<std::uint64_t>(visible));
+			}
+
+			result.hash = hash;
+			return result;
 		}
 
 		struct ArmorHeadClassification
@@ -1734,6 +1782,36 @@ namespace DynamicHelmetHair
 					UpdateActorHeadgear(a_player, "Retry:Helmet3D", true);
 				}
 			}
+
+			{
+				RE::FormID    activeGearID = 0;
+				std::uint64_t savedFp = 0;
+				bool          retryActive = false;
+				{
+					std::scoped_lock lock(g_trackerMutex);
+					if (auto it = g_actorTrackers.find(playerID); it != g_actorTrackers.end()) {
+						activeGearID = it->second.activeHeadgearFormID;
+						savedFp = it->second.activeHeadgear3DFingerprint;
+						retryActive = it->second.retryActive;
+					}
+				}
+
+				if (activeGearID != 0 && !retryActive) {
+					if (auto* gear = RE::TESForm::LookupByID<RE::TESObjectARMO>(activeGearID)) {
+						const auto cur3D = ComputeHeadgear3DFingerprint(a_player, gear);
+						if (cur3D.hash != savedFp) {
+							if (Settings::IsDebugLogging()) {
+								logs::info(
+									"[Biped3DMonitor] Actor 0x{:08X} headgear 3D changed (0x{:016X} -> 0x{:016X}) — refreshing",
+									playerID,
+									savedFp,
+									cur3D.hash);
+							}
+							UpdateActorHeadgear(a_player, "Biped3DChanged", false);
+						}
+					}
+				}
+			}
 		}
 
 		if (!Settings::IsEnableNPCs()) {
@@ -1798,7 +1876,10 @@ namespace DynamicHelmetHair
 				auto* faceNode = actor->GetFaceNodeSkinned();
 				auto* actorRoot = actor->Get3D(false);
 
-				bool retryDue = false;
+				bool          retryDue = false;
+				bool          retryActive = false;
+				RE::FormID    activeGearID = 0;
+				std::uint64_t savedFp = 0;
 				{
 					std::scoped_lock lock(g_trackerMutex);
 					if (auto it = g_actorTrackers.find(npcID); it != g_actorTrackers.end()) {
@@ -1821,6 +1902,9 @@ namespace DynamicHelmetHair
 								retryDue = true;
 							}
 						}
+						retryActive = track.retryActive;
+						activeGearID = track.activeHeadgearFormID;
+						savedFp = track.activeHeadgear3DFingerprint;
 					}
 				}
 
@@ -1830,6 +1914,20 @@ namespace DynamicHelmetHair
 
 				if (retryDue) {
 					UpdateActorHeadgear(actor, "NPC:RetryHelmet3D", true);
+				} else if (!retryActive && activeGearID != 0) {
+					if (auto* gear = RE::TESForm::LookupByID<RE::TESObjectARMO>(activeGearID)) {
+						const auto cur3D = ComputeHeadgear3DFingerprint(actor, gear);
+						if (cur3D.hash != savedFp) {
+							if (Settings::IsDebugLogging()) {
+								logs::info(
+									"[Biped3DMonitor] Actor 0x{:08X} headgear 3D changed (0x{:016X} -> 0x{:016X}) — refreshing",
+									npcID,
+									savedFp,
+									cur3D.hash);
+							}
+							UpdateActorHeadgear(actor, "NPC:Biped3DChanged", false);
+						}
+					}
 				}
 			}
 		}
@@ -2194,6 +2292,9 @@ namespace DynamicHelmetHair
 					auto& track = it->second;
 					CancelHelmetRetry(track);
 					ClearTrackedHairGeoms(track);
+					track.activeHeadgearFormID = 0;
+					track.activeHeadgear3DFingerprint = 0;
+					track.headgearHiddenByExternalMod = false;
 
 					if (state.hasHiddenHairHeadgear) {
 						reHidPartitions = RehidePreviouslyUnhiddenHair(track, discovery.allGeoms);
@@ -2232,6 +2333,7 @@ namespace DynamicHelmetHair
 		}
 
 		const bool preHoodCullMode = state.isPreHood && !state.isForceOpen && (Settings::GetHoodHairMode() == 1);
+		const auto gear3D = ComputeHeadgear3DFingerprint(a_actor, state.activeHeadgear);
 
 		std::uint32_t dismemberCount = 0;
 		std::uint32_t unculledCount = 0;
@@ -2239,6 +2341,8 @@ namespace DynamicHelmetHair
 		{
 			std::scoped_lock lock(g_trackerMutex);
 			auto&            track = g_actorTrackers[actorID];
+			track.activeHeadgearFormID = state.activeHeadgear->GetFormID();
+			track.activeHeadgear3DFingerprint = gear3D.hash;
 			if (!preHoodCullMode) {
 				RestoreHoodCulledAccessories(track);
 			}
@@ -2324,6 +2428,9 @@ namespace DynamicHelmetHair
 					auto& track = it->second;
 					CancelHelmetRetry(track);
 					ClearTrackedHairGeoms(track);
+					track.activeHeadgearFormID = 0;
+					track.activeHeadgear3DFingerprint = 0;
+					track.headgearHiddenByExternalMod = false;
 					reHidPartitions = RehidePreviouslyUnhiddenHair(track, discovery.allGeoms);
 					ClearHoodCulledAccessories(track);
 					ClearUnhiddenRecords(track);
@@ -2382,6 +2489,7 @@ namespace DynamicHelmetHair
 				std::scoped_lock lock(g_trackerMutex);
 				if (auto it = g_actorTrackers.find(actorID); it != g_actorTrackers.end()) {
 					retryAttemptCount = it->second.retryAttempts;
+					it->second.headgearHiddenByExternalMod = false;
 					CancelHelmetRetry(it->second);
 				}
 			}
@@ -2406,7 +2514,30 @@ namespace DynamicHelmetHair
 			return;
 		}
 
-		// Helmet 3D returned 0 triangles (still streaming/attaching)
+		// Helmet 3D returned 0 triangles (still streaming/attaching, or hidden by external mod like HT2/DAV)
+		const bool fromBipedChange =
+			a_reason && (std::string_view(a_reason).find("Biped3DChanged") != std::string_view::npos);
+		if (!a_fromRetry && fromBipedChange) {
+			HairSolver::RestoreActorHair(actorID, discovery.dynamicShapes);
+			{
+				std::scoped_lock lock(g_trackerMutex);
+				if (auto it = g_actorTrackers.find(actorID); it != g_actorTrackers.end()) {
+					auto& track = it->second;
+					track.openHeadgearActive = false;
+					track.headgearHiddenByExternalMod = true;
+					RestoreHoodCulledAccessories(track);
+					CancelHelmetRetry(track);
+				}
+			}
+			if (Settings::IsDebugLogging()) {
+				logs::info(
+					"[Biped3DMonitor] Actor 0x{:08X} '{}' 3D hidden/empty — restored hair",
+					actorID,
+					SafeStr(state.activeHeadgear->GetName()));
+			}
+			return;
+		}
+
 		std::uint32_t currentAttempts = 0;
 		{
 			std::scoped_lock lock(g_trackerMutex);
@@ -2435,7 +2566,11 @@ namespace DynamicHelmetHair
 			{
 				std::scoped_lock lock(g_trackerMutex);
 				if (auto it = g_actorTrackers.find(actorID); it != g_actorTrackers.end()) {
-					CancelHelmetRetry(it->second);
+					auto& track = it->second;
+					track.openHeadgearActive = false;
+					track.headgearHiddenByExternalMod = true;
+					RestoreHoodCulledAccessories(track);
+					CancelHelmetRetry(track);
 				}
 			}
 			HairSolver::RestoreActorHair(actorID, discovery.dynamicShapes);
