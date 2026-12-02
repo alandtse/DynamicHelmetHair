@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
+    <moduleName>Dynamic Helmet Hair</moduleName>
+    <requiredInstallFiles>
+        <file source="LICENSE" destination="LICENSE" priority="0" />
+        <file source="LICENSE.txt" destination="LICENSE.txt" priority="0" />
+        <file source="EXCEPTIONS.md" destination="EXCEPTIONS.md" priority="0" />
+        <file source="README.txt" destination="README.txt" priority="0" />
+    </requiredInstallFiles>
+    <installSteps order="Explicit">
+        <installStep name="Installation Options">
+            <optionalFileGroups order="Explicit">
+                <group name="Core Plugin" type="SelectAll">
+                    <plugins order="Explicit">
+                        <plugin name="Dynamic Helmet Hair SKSE Plugin (Required)">
+                            <description>Installs the DynamicHelmetHair.dll SKSE plugin. Required for all configurations.</description>
+                            <files>
+                                <folder source="00 Core" destination="" priority="0" />
+                            </files>
+                            <typeDescriptor>
+                                <type name="Required" />
+                            </typeDescriptor>
+                        </plugin>
+                    </plugins>
+                </group>
+                <group name="NPC &amp; Follower Support" type="SelectExactlyOne">
+                    <plugins order="Explicit">
+                        <plugin name="Player Only (Lightweight / Default)">
+                            <description>Applies dynamic helmet hair fitting only to the player character (bEnableNPCs = false, bFollowersOnly = false). Recommended for maximum performance.</description>
+                            <files>
+                                <folder source="01 Preset - Player Only" destination="" priority="1" />
+                            </files>
+                            <conditionFlags>
+                                <flag name="npc_mode">player_only</flag>
+                            </conditionFlags>
+                            <typeDescriptor>
+                                <type name="Recommended" />
+                            </typeDescriptor>
+                        </plugin>
+                        <plugin name="Player + Followers Only">
+                            <description>Applies dynamic helmet hair fitting to the player and active followers/teammates (bEnableNPCs = true, bFollowersOnly = true).</description>
+                            <files>
+                                <folder source="02 Preset - Followers Only" destination="" priority="1" />
+                            </files>
+                            <conditionFlags>
+                                <flag name="npc_mode">followers_only</flag>
+                            </conditionFlags>
+                            <typeDescriptor>
+                                <type name="Optional" />
+                            </typeDescriptor>
+                        </plugin>
+                        <plugin name="Player + All NPCs">
+                            <description>Applies dynamic helmet hair fitting to the player and all nearby NPCs within fMaxNPCDistance (bEnableNPCs = true, bFollowersOnly = false).</description>
+                            <files>
+                                <folder source="03 Preset - All NPCs" destination="" priority="1" />
+                            </files>
+                            <conditionFlags>
+                                <flag name="npc_mode">all_npcs</flag>
+                            </conditionFlags>
+                            <typeDescriptor>
+                                <type name="Optional" />
+                            </typeDescriptor>
+                        </plugin>
+                    </plugins>
+                </group>
+                <group name="Optional In-Game MCM" type="SelectAny">
+                    <plugins order="Explicit">
+                        <plugin name="SkyUI / MCM Helper Menu (ESL-Flagged)">
+                            <description>Adds an in-game MCM under ESC -&gt; Mod Configuration -&gt; Dynamic Helmet Hair with Enable/Disable, Enable for NPCs, and Followers Only toggles. Uses an ESL-flagged plugin (does not count toward the 254 ESP/ESM limit). Requires SkyUI and MCM Helper.</description>
+                            <files>
+                                <folder source="04 Optional MCM" destination="" priority="2" />
+                            </files>
+                            <conditionFlags>
+                                <flag name="mcm_enabled">on</flag>
+                            </conditionFlags>
+                            <typeDescriptor>
+                                <dependencyType>
+                                    <defaultType name="Optional" />
+                                    <patterns>
+                                        <pattern>
+                                            <dependencies operator="And">
+                                                <fileDependency file="MCMHelper.esp" state="Active" />
+                                            </dependencies>
+                                            <type name="Recommended" />
+                                        </pattern>
+                                    </patterns>
+                                </dependencyType>
+                            </typeDescriptor>
+                        </plugin>
+                    </plugins>
+                </group>
+            </optionalFileGroups>
+        </installStep>
+    </installSteps>
+    <conditionalFileInstalls>
+        <patterns>
+            <pattern>
+                <dependencies operator="And">
+                    <flagDependency flag="mcm_enabled" value="on" />
+                    <flagDependency flag="npc_mode" value="player_only" />
+                </dependencies>
+                <files>
+                    <folder source="05 MCM Settings - Player Only" destination="" priority="3" />
+                </files>
+            </pattern>
+            <pattern>
+                <dependencies operator="And">
+                    <flagDependency flag="mcm_enabled" value="on" />
+                    <flagDependency flag="npc_mode" value="followers_only" />
+                </dependencies>
+                <files>
+                    <folder source="06 MCM Settings - Followers Only" destination="" priority="3" />
+                </files>
+            </pattern>
+            <pattern>
+                <dependencies operator="And">
+                    <flagDependency flag="mcm_enabled" value="on" />
+                    <flagDependency flag="npc_mode" value="all_npcs" />
+                </dependencies>
+                <files>
+                    <folder source="07 MCM Settings - All NPCs" destination="" priority="3" />
+                </files>
+            </pattern>
+        </patterns>
+    </conditionalFileInstalls>
+</config>

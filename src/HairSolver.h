@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 hasaryo
+//
+// This file is part of Dynamic Helmet Hair and is licensed under the
+// GNU General Public License v3.0 or later with the CommonLibSSE-NG
+// Modding Exception. See LICENSE.txt and EXCEPTIONS.md for details.
+
+#pragma once
+
+#include <cstdint>
+
+namespace DynamicHelmetHair::HairSolver
+{
+	enum class SolveOutcome : std::uint8_t
+	{
+		kNoHelmetGeometry,
+		kAppliedOpenHelmet,
+		kAppliedHoodMode,
+		kDegradedToHidden
+	};
+
+	void InstallHooks();
+
+	[[nodiscard]] bool HasActiveDeformation() noexcept;
+
+	void ClearBackupCache();
+	void CleanupActor(RE::FormID a_actorID);
+	void CleanupAllNPCs(RE::FormID a_playerFormID);
+
+	[[nodiscard]] bool IsCollisionProxyGeometry(RE::BSGeometry* a_geom);
+	[[nodiscard]] bool HasHeadBone(RE::BSGeometry* a_geom);
+	void               LogStaticHairLayout(RE::BSGeometry* a_geom);
+
+	[[nodiscard]] SolveOutcome ApplyAntiClipping(
+		RE::Actor*                                 a_actor,
+		RE::TESObjectARMO*                         a_headgear,
+		RE::BSFaceGenNiNode*                       a_faceNode,
+		const std::vector<RE::BSDynamicTriShape*>& a_dynamicHairShapes,
+		const std::vector<RE::BSGeometry*>&        a_staticHairGeoms,
+		bool                                       a_isPreClassifiedHood,
+		bool                                       a_forceOpenHelmet,
+		bool                                       a_hasBodySlot);
+
+	void RestoreActorHair(RE::FormID a_actorID, const std::vector<RE::BSDynamicTriShape*>& a_hairShapes);
+
+	void ReapplyIfOverwritten(
+		const char*          a_source,
+		RE::BSFaceGenNiNode* a_faceNode,
+		bool                 a_checkDismember);
+}

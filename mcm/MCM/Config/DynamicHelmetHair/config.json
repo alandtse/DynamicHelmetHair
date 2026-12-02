@@ -1,0 +1,43 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Exit-9B/MCM-Helper/main/docs/config.schema.json",
+  "modName": "DynamicHelmetHair",
+  "displayName": "Dynamic Helmet Hair",
+  "minMcmVersion": 1,
+  "content": [
+    {
+      "text": "General",
+      "type": "header"
+    },
+    {
+      "id": "bEnabled:General",
+      "text": "Enable Dynamic Helmet Hair",
+      "type": "toggle",
+      "help": "Toggle dynamic hair visibility and anti-clipping under open helmets and hoods.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "text": "NPC & Follower Support",
+      "type": "header"
+    },
+    {
+      "id": "bEnableNPCs:General",
+      "text": "Enable for NPCs",
+      "type": "toggle",
+      "help": "Enable dynamic helmet hair fitting for NPCs wearing open helmets or hoods.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    },
+    {
+      "id": "bFollowersOnly:General",
+      "text": "Followers Only",
+      "type": "toggle",
+      "help": "Restrict NPC dynamic helmet hair fitting to active followers only.",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      }
+    }
+  ]
+}

@@ -5,10 +5,20 @@
 .vscode/
 .xmake/
 
-# folders
+# build & output folders
 build/
+out/
+final/
 vs*/
 
-# files
+# archives & binaries
+*.7z
 *.zip
+*.dll
+*.pdb
+*.log
+
+# temp & tooling
+output.txt
+inspect_pe.py
 compile_commands.json

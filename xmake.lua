@@ -2,8 +2,8 @@
 includes("lib/commonlibsse-ng")
 
 -- set project constants
-set_project("commonlibsse-ng-template")
-set_version("0.0.0")
+set_project("DynamicHelmetHair")
+set_version("1.1.0")
 set_license("GPL-3.0")
 set_languages("c++23")
 set_warnings("allextra")
@@ -13,11 +13,11 @@ add_rules("mode.debug", "mode.releasedbg")
 add_rules("plugin.vsxmake.autoupdate")
 
 -- define targets
-target("commonlibsse-ng-template")
+target("DynamicHelmetHair")
     add_rules("commonlibsse-ng.plugin", {
-        name = "commonlibsse-ng-template",
-        author = "libxse",
-        description = "SKSE64 plugin template using CommonLibSSE-NG"
+        name = "Dynamic Helmet Hair",
+        author = "Dynamic Helmet Hair",
+        description = "Universal SKSE plugin keeping hair visible and non-clipping under open headgear"
     })
 
     -- add src files
@@ -25,3 +25,38 @@ target("commonlibsse-ng-template")
     add_headerfiles("src/**.h")
     add_includedirs("src")
     set_pcxxheader("src/pch.h")
+
+    after_build(function(target)
+        local deploy_dir = [[F:\Facti\mods\HairHelmetFix_Dev\SKSE\Plugins]]
+        if not os.isdir(deploy_dir) then
+            print("Note: Deploy directory not present, skipping local dev copy: " .. deploy_dir)
+            return
+        end
+
+        local dll = target:targetfile()
+        local pdb = target:symbolfile()
+        local ini = path.join(os.projectdir(), "config", "DynamicHelmetHair.ini")
+
+        if not os.isfile(dll) then
+            raise("Built DLL not found: %s", dll)
+        end
+        if not os.isfile(pdb) then
+            raise("Built PDB not found: %s", pdb)
+        end
+        if not os.isfile(ini) then
+            raise("Config INI not found: %s", ini)
+        end
+
+        os.cp(dll, deploy_dir)
+        os.cp(pdb, deploy_dir)
+        print("Copied DLL -> " .. path.join(deploy_dir, path.filename(dll)))
+        print("Copied PDB -> " .. path.join(deploy_dir, path.filename(pdb)))
+
+        local dest_ini = path.join(deploy_dir, path.filename(ini))
+        if not os.isfile(dest_ini) then
+            os.cp(ini, deploy_dir)
+            print("Copied INI -> " .. dest_ini)
+        else
+            print("Kept existing INI -> " .. dest_ini)
+        end
+    end)
