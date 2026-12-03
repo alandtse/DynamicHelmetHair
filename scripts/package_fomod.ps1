@@ -24,9 +24,7 @@ if (-not (Test-Path $SevenZip)) {
     throw "7-Zip not found at $SevenZip"
 }
 
-$SeDllPath     = Join-Path $RootDir "build\release\se1597\DynamicHelmetHair.dll"
-$AeDllPath     = Join-Path $RootDir "build\release\ae\DynamicHelmetHair.dll"
-$VrDllPath     = Join-Path $RootDir "build\release\vr\DynamicHelmetHair.dll"
+$NgDllPath     = Join-Path $RootDir "build\release\ng\DynamicHelmetHair.dll"
 $IniPath       = Join-Path $RootDir "config\DynamicHelmetHair.ini"
 $LicensePath   = Join-Path $RootDir "LICENSE"
 $LicenseTxt    = Join-Path $RootDir "LICENSE.txt"
@@ -39,7 +37,7 @@ $McmConfig     = Join-Path $RootDir "mcm\MCM\Config\DynamicHelmetHair\config.jso
 $McmSettings   = Join-Path $RootDir "mcm\MCM\Config\DynamicHelmetHair\settings.ini"
 $McmEsp        = Join-Path $RootDir "mcm\DynamicHelmetHair.esp"
 
-foreach ($req in @($SeDllPath, $AeDllPath, $IniPath, $LicensePath, $LicenseTxt, $ExceptPath, $ReadmeTxt, $ReadmeMd, $FomodInfo, $FomodConfig, $McmConfig, $McmSettings, $McmEsp)) {
+foreach ($req in @($NgDllPath, $IniPath, $LicensePath, $LicenseTxt, $ExceptPath, $ReadmeTxt, $ReadmeMd, $FomodInfo, $FomodConfig, $McmConfig, $McmSettings, $McmEsp)) {
     if (-not (Test-Path $req)) {
         throw "Required file missing: $req"
     }
@@ -77,21 +75,17 @@ function Write-McmSettingsPreset {
 $baseIniContent = Get-Content -Raw $IniPath
 
 $Targets = @(
-    @{ Label = "SE 1.5.97";   Dll = $SeDllPath },
-    @{ Label = "AE 1.6.1170"; Dll = $AeDllPath },
-    @{ Label = "AE 1.7.104";  Dll = $AeDllPath }
+    @{ Label = ""; Dll = $NgDllPath }
 )
-if (Test-Path $VrDllPath) {
-    $Targets += @{ Label = "VR 1.4.15"; Dll = $VrDllPath }
-}
 
 $CreatedArchives = @()
 
 foreach ($t in $Targets) {
     $label = $t.Label
     $dll   = $t.Dll
-    $archivePath = Join-Path $FinalDir "Dynamic Helmet Hair v$Version - $label.7z"
-    $stageDir    = Join-Path $RootDir ("build\pkg_" + ($label -replace '[^A-Za-z0-9]', '_'))
+    $suffix = if ($label) { " - $label" } else { "" }
+    $archivePath = Join-Path $FinalDir "Dynamic Helmet Hair v$Version$suffix.7z"
+    $stageDir    = Join-Path $RootDir ("build\pkg_" + $(if ($label) { $label -replace '[^A-Za-z0-9]', '_' } else { "ng" }))
 
     if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
     if (Test-Path $archivePath) { Remove-Item -Force $archivePath }
@@ -114,7 +108,10 @@ foreach ($t in $Targets) {
         New-Item -ItemType Directory -Path (Join-Path $stageDir $d) | Out-Null
     }
 
-    $infoXml = (Get-Content -Raw $FomodInfo) -replace '<Name>Dynamic Helmet Hair</Name>', "<Name>Dynamic Helmet Hair ($label)</Name>"
+    $infoXml = Get-Content -Raw $FomodInfo
+    if ($label) {
+        $infoXml = $infoXml -replace '<Name>Dynamic Helmet Hair</Name>', "<Name>Dynamic Helmet Hair ($label)</Name>"
+    }
     Set-Content -Path (Join-Path $stageDir "fomod\info.xml") -Value $infoXml -Encoding UTF8 -NoNewline
     Copy-Item -Force $FomodConfig (Join-Path $stageDir "fomod\ModuleConfig.xml")
     Copy-Item -Force $LicensePath (Join-Path $stageDir "LICENSE")

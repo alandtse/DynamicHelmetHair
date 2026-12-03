@@ -42,20 +42,8 @@ git clone --recurse-submodules https://github.com/hasaryo/DynamicHelmetHair.git
 cd DynamicHelmetHair
 ```
 
-### Build for Skyrim SE 1.5.97
+### Build Universal NG DLL (SE 1.5.97 / AE 1.6.1170 / AE 1.7.104.0 / VR 1.4.15)
 ```bat
-xmake f -m release -o build/se1597 --skyrim_se=y --skyrim_ae=n --skyrim_vr=n -y
-xmake build -y
-```
-
-### Build for Skyrim AE 1.6.1170 / 1.7.104.0
-```bat
-xmake f -m release -o build/ae --skyrim_se=n --skyrim_ae=y --skyrim_vr=n -y
-xmake build -y
-```
-
-### Build for Skyrim VR 1.4.15
-```bat
-xmake f -m release -o build/vr --skyrim_se=n --skyrim_ae=n --skyrim_vr=y -y
+xmake f -m release -o build/ng --skyrim_se=y --skyrim_ae=y --skyrim_vr=y -y
 xmake build -y
 ```
