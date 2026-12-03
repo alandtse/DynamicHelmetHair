@@ -477,15 +477,16 @@ namespace DynamicHelmetHair::HairSolver
 
 		struct HairBackup
 		{
-			std::string                      shapeName;
-			const void*                      dynamicDataPtr{ nullptr };
-			std::uint32_t                    vertexCount{ 0 };
-			std::vector<RE::NiPoint3>        originalPositions;
-			std::vector<float>               originalW;
-			std::vector<std::array<float, 4>> deformedVec4;
-			std::uint32_t                    sentinelIndex{ 0 };
-			bool                             isDeformed{ false };
-			bool                             hasActiveDeformation{ false };
+			std::string                            shapeName;
+			RE::NiPointer<RE::BSDynamicTriShape>   shapeRef;
+			const void*                            dynamicDataPtr{ nullptr };
+			std::uint32_t                          vertexCount{ 0 };
+			std::vector<RE::NiPoint3>              originalPositions;
+			std::vector<float>                     originalW;
+			std::vector<std::array<float, 4>>      deformedVec4;
+			std::uint32_t                          sentinelIndex{ 0 };
+			bool                                   isDeformed{ false };
+			bool                                   hasActiveDeformation{ false };
 		};
 
 		struct StaticHairVBBackup
@@ -618,15 +619,23 @@ namespace DynamicHelmetHair::HairSolver
 			a_state.ibBackups.clear();
 		}
 
-		bool IsAncestorOf(const RE::NiNode* a_ancestor, const RE::NiAVObject* a_obj) noexcept
+		bool IsAttachedUnderNode(const RE::NiNode* a_root, const RE::NiAVObject* a_target, int a_depth = 0) noexcept
 		{
-			if (!a_ancestor || !a_obj) {
+			if (!a_root || !a_target || a_depth > 4) {
 				return false;
 			}
-			int depth = 0;
-			for (const auto* p = a_obj->parent; p && depth < 6; p = p->parent, ++depth) {
-				if (p == a_ancestor) {
+			for (const auto& child : a_root->children) {
+				const auto* obj = child.get();
+				if (!obj) {
+					continue;
+				}
+				if (obj == a_target) {
 					return true;
+				}
+				if (const auto* childNode = const_cast<RE::NiAVObject*>(obj)->AsNode()) {
+					if (IsAttachedUnderNode(childNode, a_target, a_depth + 1)) {
+						return true;
+					}
 				}
 			}
 			return false;
@@ -1724,12 +1733,14 @@ namespace DynamicHelmetHair::HairSolver
 				if (it->second.vertexCount == vertCount &&
 				    it->second.dynamicDataPtr == dynData.dynamicData &&
 				    it->second.shapeName == name) {
+					it->second.shapeRef.reset(a_shape);
 					return std::addressof(it->second);
 				}
 			}
 
 			HairBackup backup;
 			backup.shapeName = name;
+			backup.shapeRef.reset(a_shape);
 			backup.vertexCount = vertCount;
 
 			bool captured = false;
@@ -2013,6 +2024,9 @@ namespace DynamicHelmetHair::HairSolver
 				}
 			}
 
+			// Clear all dynamic backups (including any shapes already detached/replaced by the engine)
+			// so no stale/orphaned BSDynamicTriShape entry or NiPointer can linger after unequip.
+			actorState.dynamicBackups.clear();
 			RefreshActiveFaceNodeIndexLocked();
 		}
 
@@ -2263,6 +2277,28 @@ namespace DynamicHelmetHair::HairSolver
 		AzimuthalRimProfile rimProfile;
 		if (!activeHoodMode && (rimFeatherHeight > 0.0f || rimSlopeFactor > 0.0f)) {
 			rimProfile = BuildAzimuthalRimProfile(bvh, origin, helmetAABB);
+		}
+
+		// Prune any dynamic backups for shapes no longer present on this actor before solving
+		{
+			std::unordered_set<const RE::BSDynamicTriShape*> liveShapes(
+				a_dynamicHairShapes.begin(),
+				a_dynamicHairShapes.end());
+			std::scoped_lock lock(g_cacheMutex);
+			if (auto it = g_actorStates.find(actorID); it != g_actorStates.end()) {
+				bool pruned = false;
+				for (auto bIt = it->second.dynamicBackups.begin(); bIt != it->second.dynamicBackups.end();) {
+					if (!liveShapes.contains(bIt->first)) {
+						bIt = it->second.dynamicBackups.erase(bIt);
+						pruned = true;
+					} else {
+						++bIt;
+					}
+				}
+				if (pruned) {
+					RefreshActiveFaceNodeIndexLocked();
+				}
+			}
 		}
 
 		for (auto* shape : a_dynamicHairShapes) {
@@ -2850,12 +2886,14 @@ namespace DynamicHelmetHair::HairSolver
 
 			for (const auto& [shapePtr, backup] : actorIt->second.dynamicBackups) {
 				if (!backup.hasActiveDeformation ||
+				    !backup.shapeRef ||
+				    backup.shapeRef.get() != shapePtr ||
 				    backup.deformedVec4.size() != backup.vertexCount ||
 				    backup.sentinelIndex >= backup.vertexCount) {
 					continue;
 				}
 
-				if (!IsAncestorOf(a_faceNode, shapePtr)) {
+				if (!IsAttachedUnderNode(a_faceNode, shapePtr)) {
 					continue;
 				}
 
