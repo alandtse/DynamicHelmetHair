@@ -1845,23 +1845,33 @@ namespace DynamicHelmetHair::HairSolver
 			return;
 		}
 
+		const std::size_t faceGenOnVisibleSlot = REL::Relocate(0x34, 0x34, 0x35);
+		const std::size_t playerUpdateSlot = REL::Relocate(0x0AD, 0x0AD, 0x0AF);
+		const std::size_t onItemEquippedSlot = REL::Relocate(0x0B2, 0x0B2, 0x0B4);
+		constexpr std::size_t characterSet3DSlot = 0x06C;
+
 		REL::Relocation<std::uintptr_t> faceGenVtbl{ RE::BSFaceGenNiNode::VTABLE[0] };
-		g_origFaceGenOnVisible = faceGenVtbl.write_vfunc(0x34, Hook_FaceGenOnVisible);
+		g_origFaceGenOnVisible = faceGenVtbl.write_vfunc(faceGenOnVisibleSlot, Hook_FaceGenOnVisible);
 
 		REL::Relocation<std::uintptr_t> playerVtbl{ RE::PlayerCharacter::VTABLE[0] };
-		g_origPlayerUpdate = playerVtbl.write_vfunc(0x0AD, Hook_PlayerUpdate);
-		g_origPlayerOnItemEquipped = playerVtbl.write_vfunc(0x0B2, Hook_PlayerOnItemEquipped);
+		g_origPlayerUpdate = playerVtbl.write_vfunc(playerUpdateSlot, Hook_PlayerUpdate);
+		g_origPlayerOnItemEquipped = playerVtbl.write_vfunc(onItemEquippedSlot, Hook_PlayerOnItemEquipped);
 
 		REL::Relocation<std::uintptr_t> characterVtbl{ RE::Character::VTABLE[0] };
-		g_origCharacterSet3D = characterVtbl.write_vfunc(0x06C, Hook_CharacterSet3D);
-		g_origCharacterOnItemEquipped = characterVtbl.write_vfunc(0x0B2, Hook_CharacterOnItemEquipped);
+		g_origCharacterSet3D = characterVtbl.write_vfunc(characterSet3DSlot, Hook_CharacterSet3D);
+		g_origCharacterOnItemEquipped = characterVtbl.write_vfunc(onItemEquippedSlot, Hook_CharacterOnItemEquipped);
 
 		logs::info(
-			"[HairSolver] Installed vtable hooks: BSFaceGenNiNode::OnVisible(0x34 -> 0x{:X}), PlayerCharacter::Update(0x0AD -> 0x{:X}), PlayerCharacter::OnItemEquipped(0x0B2 -> 0x{:X}), Character::Set3D(0x06C -> 0x{:X}), Character::OnItemEquipped(0x0B2 -> 0x{:X})",
+			"[HairSolver] Installed vtable hooks: BSFaceGenNiNode::OnVisible(0x{:X} -> 0x{:X}), PlayerCharacter::Update(0x{:X} -> 0x{:X}), PlayerCharacter::OnItemEquipped(0x{:X} -> 0x{:X}), Character::Set3D(0x{:X} -> 0x{:X}), Character::OnItemEquipped(0x{:X} -> 0x{:X})",
+			faceGenOnVisibleSlot,
 			g_origFaceGenOnVisible.address(),
+			playerUpdateSlot,
 			g_origPlayerUpdate.address(),
+			onItemEquippedSlot,
 			g_origPlayerOnItemEquipped.address(),
+			characterSet3DSlot,
 			g_origCharacterSet3D.address(),
+			onItemEquippedSlot,
 			g_origCharacterOnItemEquipped.address());
 	}
 
