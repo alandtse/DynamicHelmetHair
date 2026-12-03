@@ -26,6 +26,7 @@ if (-not (Test-Path $SevenZip)) {
 
 $SeDllPath     = Join-Path $RootDir "build\release\se1597\DynamicHelmetHair.dll"
 $AeDllPath     = Join-Path $RootDir "build\release\ae\DynamicHelmetHair.dll"
+$VrDllPath     = Join-Path $RootDir "build\release\vr\DynamicHelmetHair.dll"
 $IniPath       = Join-Path $RootDir "config\DynamicHelmetHair.ini"
 $LicensePath   = Join-Path $RootDir "LICENSE"
 $LicenseTxt    = Join-Path $RootDir "LICENSE.txt"
@@ -80,6 +81,9 @@ $Targets = @(
     @{ Label = "AE 1.6.1170"; Dll = $AeDllPath },
     @{ Label = "AE 1.7.104";  Dll = $AeDllPath }
 )
+if (Test-Path $VrDllPath) {
+    $Targets += @{ Label = "VR 1.4.15"; Dll = $VrDllPath }
+}
 
 $CreatedArchives = @()
 
