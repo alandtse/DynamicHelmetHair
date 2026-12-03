@@ -3,13 +3,13 @@ includes("lib/commonlibsse-ng")
 
 -- set project constants
 set_project("DynamicHelmetHair")
-set_version("1.2.0")
+set_version("1.2.1")
 set_license("GPL-3.0")
 set_languages("c++23")
 set_warnings("allextra")
 
 -- add common rules
-add_rules("mode.debug", "mode.releasedbg")
+add_rules("mode.debug", "mode.release", "mode.releasedbg")
 add_rules("plugin.vsxmake.autoupdate")
 
 -- define targets
@@ -40,17 +40,16 @@ target("DynamicHelmetHair")
         if not os.isfile(dll) then
             raise("Built DLL not found: %s", dll)
         end
-        if not os.isfile(pdb) then
-            raise("Built PDB not found: %s", pdb)
-        end
         if not os.isfile(ini) then
             raise("Config INI not found: %s", ini)
         end
 
         os.cp(dll, deploy_dir)
-        os.cp(pdb, deploy_dir)
         print("Copied DLL -> " .. path.join(deploy_dir, path.filename(dll)))
-        print("Copied PDB -> " .. path.join(deploy_dir, path.filename(pdb)))
+        if pdb and os.isfile(pdb) then
+            os.cp(pdb, deploy_dir)
+            print("Copied PDB -> " .. path.join(deploy_dir, path.filename(pdb)))
+        end
 
         local dest_ini = path.join(deploy_dir, path.filename(ini))
         if not os.isfile(dest_ini) then
