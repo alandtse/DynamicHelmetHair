@@ -85,6 +85,7 @@ namespace DynamicHelmetHair::Settings
 		std::mutex               g_listMutex;
 		std::vector<std::string> g_forceHideTokens;
 		std::vector<std::string> g_forceShowTokens;
+		std::vector<std::string> g_wigKeywordTokens;
 
 		std::string JoinCommaList(const std::vector<std::string>& a_tokens)
 		{
@@ -277,6 +278,7 @@ namespace DynamicHelmetHair::Settings
 		float                    hoodCutFarBackOffsetY = kDefaultHoodCutFarBackOffsetY;
 		std::vector<std::string> forceHideTokens;
 		std::vector<std::string> forceShowTokens;
+		std::vector<std::string> wigKeywordTokens;
 		bool                     debugLogging = kDefaultDebugLogging;
 		bool                     fixFSMPHairPhysics = kDefaultFixFSMPHairPhysics;
 		bool                     enableSMFMenu = kDefaultEnableSMFMenu;
@@ -304,6 +306,7 @@ namespace DynamicHelmetHair::Settings
 				std::scoped_lock lock(g_listMutex);
 				g_forceHideTokens.clear();
 				g_forceShowTokens.clear();
+				g_wigKeywordTokens.clear();
 			}
 			logs::info(
 				"INI not found at '{}'; using defaults (bEnabled={}, bEnableNPCs={}, bFollowersOnly={}, fMaxNPCDistance={:.0f}, fPushMargin={:.2f}, fSmpPushMargin={:.2f}, fRimFeatherHeight={:.2f}, fRimSlopeFactor={:.2f}, iHoodHairMode={}, fHoodDrapeThresholdZ={:.1f}, fHoodCutBottomOffsetZ={:.1f}, fHoodCutBackOffset=({:.1f},{:.1f}), fHoodCutFarBackOffsetY={:.1f}, bFixFSMPHairPhysics={}, bDebugLogging={})",
@@ -413,6 +416,8 @@ namespace DynamicHelmetHair::Settings
 				forceHideTokens = ParseCommaList(val);
 			} else if (key == "sforceshowhair") {
 				forceShowTokens = ParseCommaList(val);
+			} else if (key == "swigkeywords") {
+				wigKeywordTokens = ParseCommaList(val);
 			} else if (key == "bdebuglogging") {
 				bool parsedBool = false;
 				if (TryParseBool(val, parsedBool)) {
@@ -458,6 +463,7 @@ namespace DynamicHelmetHair::Settings
 			std::scoped_lock lock(g_listMutex);
 			g_forceHideTokens = std::move(forceHideTokens);
 			g_forceShowTokens = std::move(forceShowTokens);
+			g_wigKeywordTokens = std::move(wigKeywordTokens);
 		}
 
 		std::size_t hideCount = 0;
@@ -940,6 +946,19 @@ namespace DynamicHelmetHair::Settings
 		g_forceShowTokens = std::move(parsed);
 	}
 
+	std::string GetWigKeywordsString()
+	{
+		std::scoped_lock lock(g_listMutex);
+		return JoinCommaList(g_wigKeywordTokens);
+	}
+
+	void SetWigKeywordsString(std::string_view a_csv)
+	{
+		auto parsed = ParseCommaList(a_csv);
+		std::scoped_lock lock(g_listMutex);
+		g_wigKeywordTokens = std::move(parsed);
+	}
+
 	bool MatchesForceHideHair(std::string_view a_name, std::string_view a_editorID)
 	{
 		std::scoped_lock lock(g_listMutex);
@@ -950,6 +969,12 @@ namespace DynamicHelmetHair::Settings
 	{
 		std::scoped_lock lock(g_listMutex);
 		return ContainsToken(a_name, g_forceShowTokens) || ContainsToken(a_editorID, g_forceShowTokens);
+	}
+
+	bool MatchesCustomWigToken(std::string_view a_text)
+	{
+		std::scoped_lock lock(g_listMutex);
+		return ContainsToken(a_text, g_wigKeywordTokens);
 	}
 
 	bool IsDebugLogging() noexcept
@@ -989,6 +1014,7 @@ namespace DynamicHelmetHair::Settings
 			std::scoped_lock lock(g_listMutex);
 			g_forceHideTokens.clear();
 			g_forceShowTokens.clear();
+			g_wigKeywordTokens.clear();
 		}
 	}
 
@@ -1002,6 +1028,7 @@ namespace DynamicHelmetHair::Settings
 
 		const auto hideStr = GetForceHideHairString();
 		const auto showStr = GetForceShowHairString();
+		const auto wigStr = GetWigKeywordsString();
 
 		out << "[General]\n";
 		out << "bEnabled = " << (IsEnabled() ? "true" : "false") << "\n";
@@ -1021,6 +1048,7 @@ namespace DynamicHelmetHair::Settings
 		out << "fHoodCutFarBackOffsetY = " << std::format("{:.1f}", GetHoodCutFarBackOffsetY()) << "\n";
 		out << "sForceHideHair = " << hideStr << "\n";
 		out << "sForceShowHair = " << showStr << "\n";
+		out << "sWigKeywords = " << wigStr << "\n";
 		out << "bFixFSMPHairPhysics = " << (IsFixFSMPHairPhysics() ? "true" : "false") << "\n";
 		out << "bDebugLogging = " << (IsDebugLogging() ? "true" : "false") << "\n";
 		out.flush();

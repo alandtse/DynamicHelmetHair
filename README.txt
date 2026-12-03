@@ -22,7 +22,7 @@ along with this program. If not, see https://www.gnu.org/licenses/.
 Nexus Mods: https://www.nexusmods.com/skyrimspecialedition/mods/201462
 
 Universal SKSE plugin for Skyrim Special Edition (1.5.97), Anniversary Edition
-(1.6.1170, 1.7.104.0), and Skyrim VR (1.4.15) that keeps hair visible and
+(1.6.640, 1.6.1170, 1.7.104.0), and Skyrim VR (1.4.15) that keeps hair visible and
 non-clipping under open helmets and hoods for the player, followers, and NPCs.
 
 ## Features
@@ -45,7 +45,7 @@ git clone --recurse-submodules https://github.com/hasaryo/DynamicHelmetHair.git
 cd DynamicHelmetHair
 ```
 
-### Build Universal NG DLL (SE 1.5.97 / AE 1.6.1170 / AE 1.7.104.0 / VR 1.4.15)
+### Build Universal NG DLL (SE 1.5.97 / AE 1.6.640 / AE 1.6.1170 / AE 1.7.104.0 / VR 1.4.15)
 ```bat
 xmake f -m releasedbg --skyrim_se=y --skyrim_ae=y --skyrim_vr=y -y
 xmake build -y

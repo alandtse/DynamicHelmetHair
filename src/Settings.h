@@ -48,8 +48,11 @@ namespace DynamicHelmetHair::Settings
 	void                       SetForceHideHairString(std::string_view a_csv);
 	[[nodiscard]] std::string  GetForceShowHairString();
 	void                       SetForceShowHairString(std::string_view a_csv);
+	[[nodiscard]] std::string  GetWigKeywordsString();
+	void                       SetWigKeywordsString(std::string_view a_csv);
 	[[nodiscard]] bool         MatchesForceHideHair(std::string_view a_name, std::string_view a_editorID);
 	[[nodiscard]] bool         MatchesForceShowHair(std::string_view a_name, std::string_view a_editorID);
+	[[nodiscard]] bool         MatchesCustomWigToken(std::string_view a_text);
 	[[nodiscard]] bool         IsDebugLogging() noexcept;
 	void                       SetDebugLogging(bool a_enabled) noexcept;
 	[[nodiscard]] bool         IsFixFSMPHairPhysics() noexcept;
