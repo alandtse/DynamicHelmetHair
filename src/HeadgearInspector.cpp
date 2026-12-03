@@ -9,6 +9,14 @@
 #include "HairSolver.h"
 #include "Settings.h"
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -455,6 +463,31 @@ namespace DynamicHelmetHair
 			return false;
 		}
 
+		std::string_view GetArmorEditorID(const RE::TESObjectARMO* a_armor)
+		{
+			if (!a_armor) {
+				return {};
+			}
+			if (const char* rawEdid = a_armor->GetFormEditorID(); rawEdid && rawEdid[0] != '\0') {
+				return rawEdid;
+			}
+
+			using GetFormEditorIDFn = const char* (*)(std::uint32_t);
+			static const auto po3GetFormEditorID = []() -> GetFormEditorIDFn {
+				if (const HMODULE mod = ::GetModuleHandleA("po3_Tweaks")) {
+					return reinterpret_cast<GetFormEditorIDFn>(::GetProcAddress(mod, "GetFormEditorID"));
+				}
+				return nullptr;
+			}();
+
+			if (po3GetFormEditorID) {
+				if (const char* po3Edid = po3GetFormEditorID(a_armor->GetFormID()); po3Edid && po3Edid[0] != '\0') {
+					return po3Edid;
+				}
+			}
+			return {};
+		}
+
 		bool IsWigArmor(const RE::TESObjectARMO* a_armor, RE::TESRace* a_race)
 		{
 			if (!a_armor) {
@@ -462,9 +495,8 @@ namespace DynamicHelmetHair
 			}
 
 			const char*            rawName = a_armor->GetName();
-			const char*            rawEdid = a_armor->GetFormEditorID();
 			const std::string_view name = rawName ? rawName : "";
-			const std::string_view edid = rawEdid ? rawEdid : "";
+			const std::string_view edid = GetArmorEditorID(a_armor);
 
 			if (Settings::MatchesForceHideHair(name, edid) || Settings::MatchesForceShowHair(name, edid)) {
 				return false;
@@ -539,9 +571,8 @@ namespace DynamicHelmetHair
 				info.combinedMask.any(Slot::kHair) || info.hasLongHairSlot;
 
 			const char*            rawName = a_armor->GetName();
-			const char*            rawEdid = a_armor->GetFormEditorID();
 			const std::string_view name = rawName ? rawName : "";
-			const std::string_view edid = rawEdid ? rawEdid : "";
+			const std::string_view edid = GetArmorEditorID(a_armor);
 
 			const bool isForceHide = Settings::MatchesForceHideHair(name, edid);
 			const bool isForceShow = !isForceHide && Settings::MatchesForceShowHair(name, edid);
@@ -2172,10 +2203,11 @@ namespace DynamicHelmetHair
 
 		if (Settings::IsDebugLogging()) {
 			logs::info(
-				"[TESEquipEvent] {} '{}' (0x{:08X}) | active={} preHood={} excluded={} wig={} | ARMO={} | ARMA={}",
+				"[TESEquipEvent] {} '{}' (0x{:08X}, edid='{}') | active={} preHood={} excluded={} wig={} | ARMO={} | ARMA={}",
 				a_event->equipped ? "EQUIPPED" : "UNEQUIPPED",
 				SafeStr(armor->GetName()),
 				armor->GetFormID(),
+				GetArmorEditorID(armor),
 				cls.isActiveHeadgear,
 				cls.isPreHood,
 				cls.isExcludedHeadgear,
