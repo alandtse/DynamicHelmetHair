@@ -610,15 +610,26 @@ namespace DynamicHelmetHair::Settings
 	{
 		const bool fixEnabled = IsFixFSMPHairPhysics();
 
-		// FSMP v4.x uses configs.json
+		auto writeFile = [](const char* a_path, const std::string& a_content) {
+			std::ofstream out(a_path, std::ios::binary | std::ios::trunc);
+			if (!out.is_open()) {
+				return false;
+			}
+			out.write(a_content.data(), static_cast<std::streamsize>(a_content.size()));
+			out.flush();
+			return out.good();
+		};
+
+		// 1. FSMP v4.x+ uses configs.json
 		{
 			std::ifstream in(kFsmpJsonPath, std::ios::binary);
 			if (in.is_open()) {
 				std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 				in.close();
 
-				constexpr std::string_view kKey = "\"disableSMPHairWhenWigEquipped\"";
-				const auto                 keyPos = content.find(kKey);
+				const std::string        lower = ToLowerAscii(content);
+				constexpr std::string_view kKey = "\"disablesmphairwhenwigequipped\"";
+				const auto                 keyPos = lower.find(kKey);
 				if (keyPos != std::string::npos) {
 					std::size_t pos = keyPos + kKey.size();
 					while (pos < content.size() && (content[pos] == ' ' || content[pos] == '\t' || content[pos] == '\r' || content[pos] == '\n')) {
@@ -632,14 +643,18 @@ namespace DynamicHelmetHair::Settings
 						const auto isIdentChar = [](char a_ch) {
 							return std::isalnum(static_cast<unsigned char>(a_ch)) || a_ch == '_';
 						};
-						if (content.compare(pos, 4, "true") == 0 &&
-						    (pos + 4 >= content.size() || !isIdentChar(content[pos + 4]))) {
+						const bool isTrue =
+							(lower.compare(pos, 4, "true") == 0 && (pos + 4 >= content.size() || !isIdentChar(content[pos + 4]))) ||
+							(content[pos] == '1' && (pos + 1 >= content.size() || !isIdentChar(content[pos + 1])));
+						const bool isFalse =
+							(lower.compare(pos, 5, "false") == 0 && (pos + 5 >= content.size() || !isIdentChar(content[pos + 5]))) ||
+							(content[pos] == '0' && (pos + 1 >= content.size() || !isIdentChar(content[pos + 1])));
+
+						if (isTrue) {
+							const std::size_t valLen = (lower.compare(pos, 4, "true") == 0) ? 4 : 1;
 							if (fixEnabled) {
-								content.replace(pos, 4, "false");
-								std::ofstream out(kFsmpJsonPath, std::ios::binary | std::ios::trunc);
-								if (out.is_open()) {
-									out.write(content.data(), static_cast<std::streamsize>(content.size()));
-									out.flush();
+								content.replace(pos, valLen, "false");
+								if (writeFile(kFsmpJsonPath, content)) {
 									logs::info(
 										"[FSMP] Updated '{}' (disableSMPHairWhenWigEquipped: true -> false) so SMP hair physics stays active under open headgear",
 										kFsmpJsonPath);
@@ -653,17 +668,33 @@ namespace DynamicHelmetHair::Settings
 									"[FSMP] '{}' has disableSMPHairWhenWigEquipped=true; SMP hair will freeze under open headgear unless disabled in FSMP or bFixFSMPHairPhysics=true",
 									kFsmpJsonPath);
 							}
-						} else if (content.compare(pos, 5, "false") == 0 &&
-						           (pos + 5 >= content.size() || !isIdentChar(content[pos + 5]))) {
+						} else if (isFalse) {
 							logs::info("[FSMP] '{}' already has disableSMPHairWhenWigEquipped=false", kFsmpJsonPath);
 						}
 					}
+				} else if (fixEnabled) {
+					constexpr std::string_view kSmpKey = "\"smp\"";
+					const auto                 smpPos = lower.find(kSmpKey);
+					if (smpPos != std::string::npos) {
+						const auto bracePos = content.find('{', smpPos + kSmpKey.size());
+						if (bracePos != std::string::npos) {
+							content.insert(bracePos + 1, "\n    \"disableSMPHairWhenWigEquipped\": false,");
+							if (writeFile(kFsmpJsonPath, content)) {
+								logs::info(
+									"[FSMP] Inserted \"disableSMPHairWhenWigEquipped\": false into '{}'",
+									kFsmpJsonPath);
+							} else {
+								logs::warn(
+									"[FSMP] Failed to write '{}' to insert disableSMPHairWhenWigEquipped=false",
+									kFsmpJsonPath);
+							}
+						}
+					}
 				}
-				return;
 			}
 		}
 
-		// Legacy FSMP v2.x fallback: configs.xml
+		// 2. FSMP v1.x/v2.x (common on 1.5.97) uses configs.xml
 		{
 			std::ifstream in(kFsmpXmlPath, std::ios::binary);
 			if (in.is_open()) {
@@ -671,36 +702,75 @@ namespace DynamicHelmetHair::Settings
 				in.close();
 
 				const std::string lower = ToLowerAscii(content);
-				constexpr std::string_view kOpenTag = "<disable-smp-hair-when-wig-equipped>";
-				constexpr std::string_view kCloseTag = "</disable-smp-hair-when-wig-equipped>";
-				const auto                 openPos = lower.find(kOpenTag);
-				if (openPos != std::string::npos) {
-					const auto innerStart = openPos + kOpenTag.size();
-					const auto closePos = lower.find(kCloseTag, innerStart);
-					if (closePos != std::string::npos) {
-						const auto innerTrimmed = Trim(std::string_view(content).substr(innerStart, closePos - innerStart));
-						if (EqualsIgnoreCase(innerTrimmed, "true")) {
-							if (fixEnabled) {
-								content.replace(innerStart, closePos - innerStart, "false");
-								std::ofstream out(kFsmpXmlPath, std::ios::binary | std::ios::trunc);
-								if (out.is_open()) {
-									out.write(content.data(), static_cast<std::streamsize>(content.size()));
-									out.flush();
-									logs::info(
-										"[FSMP] Updated '{}' (disable-smp-hair-when-wig-equipped: true -> false) so SMP hair physics stays active under open headgear",
-										kFsmpXmlPath);
-								} else {
-									logs::warn(
-										"[FSMP] Failed to write '{}' to set disable-smp-hair-when-wig-equipped=false",
-										kFsmpXmlPath);
-								}
+				struct TagPair
+				{
+					std::string_view open;
+					std::string_view close;
+					const char*      label;
+				};
+				constexpr std::array<TagPair, 2> kTagVariants{ {
+					{ "<disablesmphairwhenwigequipped>", "</disablesmphairwhenwigequipped>", "disableSMPHairWhenWigEquipped" },
+					{ "<disable-smp-hair-when-wig-equipped>", "</disable-smp-hair-when-wig-equipped>", "disable-smp-hair-when-wig-equipped" },
+				} };
+
+				bool foundTag = false;
+				for (const auto& tag : kTagVariants) {
+					const auto openPos = lower.find(tag.open);
+					if (openPos == std::string::npos) {
+						continue;
+					}
+					const auto innerStart = openPos + tag.open.size();
+					const auto closePos = lower.find(tag.close, innerStart);
+					if (closePos == std::string::npos) {
+						continue;
+					}
+					foundTag = true;
+					const auto innerTrimmed = Trim(std::string_view(content).substr(innerStart, closePos - innerStart));
+					if (EqualsIgnoreCase(innerTrimmed, "true") || innerTrimmed == "1") {
+						if (fixEnabled) {
+							content.replace(innerStart, closePos - innerStart, "false");
+							if (writeFile(kFsmpXmlPath, content)) {
+								logs::info(
+									"[FSMP] Updated '{}' ({}: true -> false) so SMP hair physics stays active under open headgear",
+									kFsmpXmlPath,
+									tag.label);
 							} else {
 								logs::warn(
-									"[FSMP] '{}' has disable-smp-hair-when-wig-equipped=true; SMP hair will freeze under open headgear unless disabled in FSMP or bFixFSMPHairPhysics=true",
-									kFsmpXmlPath);
+									"[FSMP] Failed to write '{}' to set {}=false",
+									kFsmpXmlPath,
+									tag.label);
 							}
-						} else if (EqualsIgnoreCase(innerTrimmed, "false")) {
-							logs::info("[FSMP] '{}' already has disable-smp-hair-when-wig-equipped=false", kFsmpXmlPath);
+						} else {
+							logs::warn(
+								"[FSMP] '{}' has {}=true; SMP hair will freeze under open headgear unless disabled in FSMP or bFixFSMPHairPhysics=true",
+								kFsmpXmlPath,
+								tag.label);
+						}
+					} else if (EqualsIgnoreCase(innerTrimmed, "false") || innerTrimmed == "0") {
+						logs::info("[FSMP] '{}' already has {}=false", kFsmpXmlPath, tag.label);
+					}
+					break;
+				}
+
+				if (!foundTag && fixEnabled) {
+					const auto smpOpen = lower.find("<smp>");
+					if (smpOpen != std::string::npos) {
+						content.insert(smpOpen + 5, "\n    <disableSMPHairWhenWigEquipped>false</disableSMPHairWhenWigEquipped>");
+						if (writeFile(kFsmpXmlPath, content)) {
+							logs::info(
+								"[FSMP] Inserted <disableSMPHairWhenWigEquipped>false</disableSMPHairWhenWigEquipped> into '{}'",
+								kFsmpXmlPath);
+						} else {
+							logs::warn("[FSMP] Failed to write '{}' to insert disableSMPHairWhenWigEquipped", kFsmpXmlPath);
+						}
+					} else if (const auto cfgClose = lower.find("</configs>"); cfgClose != std::string::npos) {
+						content.insert(cfgClose, "  <disableSMPHairWhenWigEquipped>false</disableSMPHairWhenWigEquipped>\n");
+						if (writeFile(kFsmpXmlPath, content)) {
+							logs::info(
+								"[FSMP] Inserted <disableSMPHairWhenWigEquipped>false</disableSMPHairWhenWigEquipped> into '{}'",
+								kFsmpXmlPath);
+						} else {
+							logs::warn("[FSMP] Failed to write '{}' to insert disableSMPHairWhenWigEquipped", kFsmpXmlPath);
 						}
 					}
 				}
