@@ -624,7 +624,7 @@ namespace DynamicHelmetHair::HairSolver
 			if (!a_root || !a_target || a_depth > 4) {
 				return false;
 			}
-			for (const auto& child : a_root->children) {
+			for (const auto& child : a_root->GetChildren()) {
 				const auto* obj = child.get();
 				if (!obj) {
 					continue;
